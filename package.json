@@ -1,0 +1,23 @@
+{
+  "name": "landpad-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Landpad — Self-sustaining, oracle-priced, zero-XLM onboarding and programmable arrival protocol for Stellar Protocol 30",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build:contracts": "stellar contract build",
+    "test:contracts": "cargo test",
+    "build:sdk": "npm run --prefix packages/sdk build",
+    "test:sdk": "npm run --prefix packages/sdk test",
+    "demo": "npm run --prefix apps/web dev",
+    "build:web": "npm run --prefix apps/web build",
+    "bench": "node bench/run-bench.ts",
+    "seed:testnet": "node scripts/seed-testnet.ts"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "17.4.0"
+  }
+}

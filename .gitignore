@@ -1,0 +1,22 @@
+# Secrets & environment files (NEVER commit)
+.env
+.env.local
+.env.*.local
+
+# Rust / Soroban build outputs
+target/
+**/*.rs.bk
+
+# Node / pnpm / Next.js
+node_modules/
+.next/
+dist/
+out/
+.turbo/
+.vercel/
+*.tsbuildinfo
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
