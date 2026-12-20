@@ -129,5 +129,5 @@
 ## 6. Current State Snapshot
 
 - **Date:** December 19, 2026
-- **Current Phase:** **Phase 16 Complete** (Live hosted Control Room deployed and verified at `https://uselandpad.vercel.app` with real Protocol 30 Testnet Reflector + RedStone quotes, Reserve Pool stats, and 0-XLM wallet generator!). Ready for **Phase 17 (Reproducible Benchmark & Verification CLI in `bench/run-bench.ts`)**.
-- **Next Immediate Action:** Execute **Phase 17** — implement `bench/run-bench.ts` (`pnpm bench`) capturing real Testnet Soroban CPU instructions, memory, tx sizes, fees, and all 6 live adversarial checks.
+- **Current Phase:** **Phase 17 Complete** (`npm run bench` / `bench/run-bench.ts` executed live on Stellar Protocol 30 Testnet: **6/6** adversarial checks PASSED, real Soroban CPU instructions, read/write bytes, tx sizes, XLM fees, and `CAP-84` storage savings saved to `bench/results.json`). Ready for **Phase 18 (Documentation Suite: `README.md`, `AGENTS.md`, `LIMITATIONS.md`)**.
+- **Next Immediate Action:** Execute **Phase 18** — write root `README.md`, strictly Rule 5–compliant `AGENTS.md`, and honest `LIMITATIONS.md`.

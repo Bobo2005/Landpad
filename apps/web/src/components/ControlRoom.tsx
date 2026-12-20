@@ -21,6 +21,7 @@ import {
   connectVarialWallet,
   fetchHorizonSnapshot,
   formatStroops,
+  friendlyErrorMessage,
   shortenAddr,
 } from "@/lib/stellar-browser";
 import {
@@ -74,8 +75,6 @@ interface ActivateReceipt {
   returnValue: string | null;
 }
 
-const SAMPLE_W_TANK_1 = "WDQFELD3GYTEI3723BEIKQAVBE6HCBU24D3UFZFJJRXFZ5M3DNL24AAAAAAAAAAAAHL4G";
-
 export default function ControlRoom() {
   const [activeTab, setActiveTab] = useState<TabId>("hero");
 
@@ -87,7 +86,7 @@ export default function ControlRoom() {
   const [afterSnap, setAfterSnap] = useState<HorizonAccountSnapshot | null>(null);
   const [checkingWallet, setCheckingWallet] = useState(false);
 
-  // Recipe & Quote state
+  // Setup bundle & quote state
   const [recipeMode, setRecipeMode] = useState<RecipeMode>("Standard");
   const [landAmount, setLandAmount] = useState<number>(5);
   const [quoteData, setQuoteData] = useState<QuotePayload | null>(null);
@@ -98,7 +97,7 @@ export default function ControlRoom() {
     attackLabContractId: string;
   } | null>(null);
 
-  // Execution state
+  // Action state
   const [landingReceipt, setLandingReceipt] = useState<LandReceipt | null>(null);
   const [activateReceipt, setActivateReceipt] = useState<ActivateReceipt | null>(null);
   const [busyStep, setBusyStep] = useState<"land" | "activate" | null>(null);
@@ -147,7 +146,7 @@ export default function ControlRoom() {
       const snap = await fetchHorizonSnapshot(kp.publicKey());
       setBeforeSnap(snap);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to inspect Horizon");
+      setErrorMsg(friendlyErrorMessage(err));
     } finally {
       setCheckingWallet(false);
     }
@@ -167,7 +166,7 @@ export default function ControlRoom() {
       const snap = await fetchHorizonSnapshot(addr);
       setBeforeSnap(snap);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to connect Varial wallet");
+      setErrorMsg(friendlyErrorMessage(err));
     } finally {
       setCheckingWallet(false);
     }
@@ -190,10 +189,10 @@ export default function ControlRoom() {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "land_usdc failed");
+      if (!res.ok) throw new Error(json.error || "Could not send test USDC.");
       setLandingReceipt(json as LandReceipt);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to land USDC");
+      setErrorMsg(friendlyErrorMessage(err));
     } finally {
       setBusyStep(null);
     }
@@ -226,14 +225,14 @@ export default function ControlRoom() {
         body: JSON.stringify({ transactionXdr: signedXdr }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Sponsored activation failed");
+      if (!res.ok) throw new Error(json.error || "Could not activate wallet.");
 
       setActivateReceipt(json as ActivateReceipt);
       const postSnap = await fetchHorizonSnapshot(walletAddr);
       setAfterSnap(postSnap);
       fetchQuote(recipeMode);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Atomic activation failed");
+      setErrorMsg(friendlyErrorMessage(err));
     } finally {
       setBusyStep(null);
     }
@@ -258,11 +257,11 @@ export default function ControlRoom() {
                 <h1 className="text-lg font-bold tracking-tight text-white">Landpad</h1>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Protocol 30 Testnet Live
+                  Live on Stellar Testnet
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Zero-XLM Atomic Onboarding & Programmable Arrival Protocol
+                Receive USDC in a brand-new empty Stellar wallet in 1 click
               </p>
             </div>
           </div>
@@ -273,18 +272,18 @@ export default function ControlRoom() {
             rel="noreferrer"
             className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-300"
           >
-            <span>Contract: {shortenAddr(mainContractId, 6, 6)}</span>
+            <span>View Live App on Stellar: {shortenAddr(mainContractId, 6, 6)}</span>
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="mx-auto flex max-w-6xl gap-1 px-6 pb-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap gap-1 px-6 pb-3">
           {[
-            { id: "hero" as TabId, label: "Hero 1-Click Demo", icon: Zap },
-            { id: "cctp" as TabId, label: "CCTP Bridge", icon: Layers },
-            { id: "attack" as TabId, label: "Attack Lab (6 Live Tests)", icon: ShieldAlert },
-            { id: "pool" as TabId, label: "Reserve Pool & Gov", icon: Coins },
+            { id: "hero" as TabId, label: "1-Click Demo", icon: Zap },
+            { id: "cctp" as TabId, label: "Cross-Chain Transfer", icon: Layers },
+            { id: "attack" as TabId, label: "Safety Tests (6 Live)", icon: ShieldAlert },
+            { id: "pool" as TabId, label: "Funding Pool & Rules", icon: Coins },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -314,19 +313,19 @@ export default function ControlRoom() {
               <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="max-w-2xl">
                   <p className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
-                    60-Second Live Testnet Verification
+                    Try It Live in 60 Seconds
                   </p>
                   <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">
-                    Land USDC on a Brand-New <span className="text-cyan-400">0-XLM</span> Stellar Wallet in 1 Atomic Tx
+                    Receive USDC in a Brand-New <span className="text-cyan-400">Empty</span> Wallet — in 1 Click
                   </h2>
                   <p className="mt-2 text-sm text-slate-300">
-                    Normally sending USDC to an uninitialized Stellar address fails (<code className="rounded bg-slate-800 px-1.5 py-0.5 text-rose-300">HTTP 404</code>).
-                    Landpad catches incoming USDC in a Pending Vault, then uses Protocol 26 (<code className="text-cyan-300">CAP-0073</code>) + live Reflector & RedStone oracles + Protocol 30 (<code className="text-cyan-300">CAP-84 W...</code>) to activate the wallet, open trustlines, and deliver net USDC + starter gas atomically.
+                    Normally, sending digital dollars (USDC) to a brand-new, empty Stellar wallet fails because the wallet isn&apos;t turned on yet and has no XLM.
+                    Landpad holds your USDC safely, then turns on your wallet, enables USDC, adds starter XLM for future fees, and delivers your money all in one step.
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-center sm:min-w-[260px]">
                   <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                    <div className="text-xs text-slate-400">Live XLM/USD</div>
+                    <div className="text-xs text-slate-400">Live XLM Price</div>
                     <div className="mt-1 font-mono text-lg font-bold text-emerald-400">
                       {quoteData && !quoteData.quote.sponsored
                         ? `$${formatStroops(quoteData.quote.xlmPriceUsd7, 4)}`
@@ -334,15 +333,15 @@ export default function ControlRoom() {
                         ? "$0.00 Fee"
                         : "..."}
                     </div>
-                    <div className="text-[11px] text-slate-500">Reflector + RedStone</div>
+                    <div className="text-[11px] text-slate-500">Checked by 2 live feeds</div>
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                    <div className="text-xs text-slate-400">Reserve Pool</div>
+                    <div className="text-xs text-slate-400">Available Setup Pool</div>
                     <div className="mt-1 font-mono text-lg font-bold text-cyan-300">
                       {quoteData ? `${formatStroops(quoteData.pool.totalPoolXlm, 1)} XLM` : "..."}
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      Tank #1: {quoteData ? `${formatStroops(quoteData.sponsorTank1Xlm, 1)} XLM` : "..."}
+                      Free Sponsor Tank: {quoteData ? `${formatStroops(quoteData.sponsorTank1Xlm, 1)} XLM` : "..."}
                     </div>
                   </div>
                 </div>
@@ -372,16 +371,16 @@ export default function ControlRoom() {
                       }`}
                     >
                       {beforeSnap.exists
-                        ? `Horizon HTTP 200 — Active`
-                        : `Horizon HTTP 404 — 0 XLM (Does Not Exist)`}
+                        ? "Wallet Already Active"
+                        : "Empty Wallet (Not Activated Yet)"}
                     </span>
                   )}
                 </div>
                 <h3 className="mt-3 text-lg font-semibold text-white">
-                  Generate a Brand-New 0-XLM Wallet
+                  Pick or Create a Destination Wallet
                 </h3>
                 <p className="mt-1 text-sm text-slate-400">
-                  Create a fresh random Stellar keypair right in your browser (zero extensions needed) or connect Varial / Freighter.
+                  Create a brand-new empty test wallet right in your browser (no apps needed), or connect your Varial wallet.
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-3">
@@ -395,7 +394,7 @@ export default function ControlRoom() {
                     ) : (
                       <Sparkles className="h-4 w-4" />
                     )}
-                    Generate Brand-New 0-XLM Wallet
+                    Create Empty Test Wallet
                   </button>
                   <button
                     onClick={handleConnectVarial}
@@ -403,7 +402,7 @@ export default function ControlRoom() {
                     className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50"
                   >
                     <Wallet className="h-4 w-4" />
-                    Connect Varial / Freighter
+                    Connect Varial Wallet
                   </button>
                 </div>
 
@@ -411,7 +410,7 @@ export default function ControlRoom() {
                   <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
                     <div className="flex items-center justify-between text-xs text-slate-400">
                       <span>
-                        Recipient Address ({walletMode === "ephemeral" ? "Ephemeral 0-XLM" : "Varial"})
+                        Your Wallet ({walletMode === "ephemeral" ? "Brand-New Empty Wallet" : "Varial Wallet"})
                       </span>
                       <a
                         href={`https://stellar.expert/explorer/testnet/account/${walletAddr}`}
@@ -419,7 +418,7 @@ export default function ControlRoom() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-cyan-400 hover:underline"
                       >
-                        Explorer <ExternalLink className="h-3 w-3" />
+                        View on Explorer <ExternalLink className="h-3 w-3" />
                       </a>
                     </div>
                     <div className="mt-1 break-all font-mono text-xs text-slate-200">{walletAddr}</div>
@@ -427,7 +426,7 @@ export default function ControlRoom() {
                 )}
               </div>
 
-              {/* STEP 2: Arrival Recipe */}
+              {/* STEP 2: Setup Bundle */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
@@ -435,34 +434,34 @@ export default function ControlRoom() {
                   </span>
                   {loadingQuote && (
                     <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                      <Loader2 className="h-3 w-3 animate-spin" /> Live quote...
+                      <Loader2 className="h-3 w-3 animate-spin" /> Updating price...
                     </span>
                   )}
                 </div>
-                <h3 className="mt-3 text-lg font-semibold text-white">Choose Arrival Recipe</h3>
+                <h3 className="mt-3 text-lg font-semibold text-white">Choose Your Setup Bundle</h3>
                 <p className="mt-1 text-sm text-slate-400">
-                  Executed atomically inside the single activation transaction.
+                  Pick how you want your new wallet set up when your USDC arrives.
                 </p>
 
                 <div className="mt-4 grid gap-2.5">
                   {[
                     {
                       id: "Standard" as RecipeMode,
-                      title: "Standard Recipe (2.0 XLM)",
-                      desc: "Create account (1.0) + USDC trustline (0.5) + starter gas (0.5)",
-                      badge: "Self-Sustaining Pool",
+                      title: "Standard Setup (2.0 XLM)",
+                      desc: "Turns on your wallet, enables USDC, and adds starter XLM for future fees",
+                      badge: "Most Popular",
                     },
                     {
                       id: "MultiAsset" as RecipeMode,
-                      title: "Multi-Asset Recipe (2.5 XLM)",
-                      desc: "Create account + BOTH USDC & EURC trustlines + starter gas",
+                      title: "USD + Euro Setup (2.5 XLM)",
+                      desc: "Turns on your wallet, enables both USDC (USD) & EURC (Euro), plus starter XLM",
                       badge: "USDC + EURC",
                     },
                     {
                       id: "Sponsored" as RecipeMode,
-                      title: "dApp-Sponsored Welcome ($0.00 Fee)",
-                      desc: `2.0 XLM paid by CAP-84 W... Sponsor Tank #1 (${shortenAddr(SAMPLE_W_TANK_1, 6, 6)})`,
-                      badge: "$0.00 Fee",
+                      title: "Free App-Sponsored Setup ($0.00 Fee)",
+                      desc: "A partner app covers your 2.0 XLM setup cost so you keep 100% of your USDC",
+                      badge: "Free ($0.00)",
                     },
                   ].map((opt) => {
                     const selected = recipeMode === opt.id;
@@ -492,18 +491,18 @@ export default function ControlRoom() {
                 {quoteData && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs">
                     <span className="text-slate-400">
-                      Live On-Chain Quote ({formatStroops(quoteData.quote.xlmNeeded, 1)} XLM):
+                      Estimated Setup Cost ({formatStroops(quoteData.quote.xlmNeeded, 1)} XLM):
                     </span>
                     <span className="font-mono font-semibold text-emerald-300">
                       {quoteData.quote.sponsored
-                        ? "$0.00 USDC (Sponsored by Tank #1)"
+                        ? "$0.00 USDC (Paid by Partner App)"
                         : `$${formatStroops(quoteData.quote.totalFeeUsdc, 4)} USDC ($${formatStroops(quoteData.quote.xlmCostUsdc, 4)} XLM + $${formatStroops(quoteData.quote.serviceFeeUsdc, 2)} fee)`}
                     </span>
                   </div>
                 )}
               </div>
 
-              {/* STEP 3: Safe Touchdown (land_usdc) */}
+              {/* STEP 3: Send USDC into Holding Vault */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
@@ -511,15 +510,15 @@ export default function ControlRoom() {
                   </span>
                   {landingReceipt && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Landed in Vault (#{landingReceipt.landingId})
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Safely Held (Receipt #{landingReceipt.landingId})
                     </span>
                   )}
                 </div>
                 <h3 className="mt-3 text-lg font-semibold text-white">
-                  Land USDC into Pending Vault
+                  Send Test USDC to Holding Vault
                 </h3>
                 <p className="mt-1 text-sm text-slate-400">
-                  Sends real Circle Testnet USDC to your recipient without reverting—even though the wallet is still <code className="text-rose-300">404</code>.
+                  Sends real test USDC into Landpad&apos;s safe holding vault—so the transfer succeeds even while the wallet is still empty.
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -548,7 +547,7 @@ export default function ControlRoom() {
                     ) : (
                       <ArrowRight className="h-4 w-4" />
                     )}
-                    Land {landAmount}.00 USDC on Testnet
+                    Send ${landAmount}.00 Test USDC
                   </button>
                 </div>
 
@@ -556,7 +555,7 @@ export default function ControlRoom() {
                   <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-emerald-300">
-                        PendingLanding #{landingReceipt.landingId} ({landingReceipt.amountUsdc}.00 USDC)
+                        ${landingReceipt.amountUsdc}.00 USDC waiting safely in vault (#{landingReceipt.landingId})
                       </span>
                       <a
                         href={landingReceipt.explorerUrl}
@@ -564,17 +563,14 @@ export default function ControlRoom() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-mono text-cyan-300 hover:underline"
                       >
-                        Stellar Expert <ExternalLink className="h-3 w-3" />
+                        View Receipt <ExternalLink className="h-3 w-3" />
                       </a>
-                    </div>
-                    <div className="mt-1 font-mono text-[11px] text-slate-400">
-                      tx: {shortenAddr(landingReceipt.hash, 12, 12)}
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* STEP 4: 1-Tap Atomic Activate */}
+              {/* STEP 4: Activate & Claim */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
@@ -582,15 +578,15 @@ export default function ControlRoom() {
                   </span>
                   {activateReceipt && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Activated Atomically!
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Wallet Active & Funded!
                     </span>
                   )}
                 </div>
                 <h3 className="mt-3 text-lg font-semibold text-white">
-                  1-Tap Atomic Activation (0 XLM)
+                  Activate Wallet & Claim USDC
                 </h3>
                 <p className="mt-1 text-sm text-slate-400">
-                  Recipient signs 1 Soroban auth entry in-browser; <code className="text-cyan-300">/api/sponsor-tx</code> pays the network fee and creates the account + trustlines + USDC delivery in 1 tx.
+                  Approve once to turn on your wallet, enable your currencies, and receive your USDC all in one instant step—no XLM required.
                 </p>
 
                 <div className="mt-4">
@@ -602,12 +598,12 @@ export default function ControlRoom() {
                     {busyStep === "activate" ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Signing & Submitting Atomic Protocol 30 Tx...
+                        Activating Wallet & Delivering USDC...
                       </>
                     ) : (
                       <>
                         <Zap className="h-4 w-4" />
-                        1-Tap Atomic Activate (0 XLM Required)
+                        Activate Wallet & Claim USDC (0 XLM Needed)
                       </>
                     )}
                   </button>
@@ -617,7 +613,7 @@ export default function ControlRoom() {
                   <div className="mt-4 space-y-3 rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-4 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-emerald-300">
-                        {activateReceipt.functionName} Confirmed!
+                        Success! Your wallet is now active and funded.
                       </span>
                       <a
                         href={activateReceipt.explorerUrl}
@@ -625,24 +621,24 @@ export default function ControlRoom() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-mono text-cyan-300 hover:underline"
                       >
-                        View Atomic Tx <ExternalLink className="h-3.5 w-3.5" />
+                        View Live Proof <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     </div>
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <div className="rounded-lg bg-slate-950/70 p-2.5">
                         <div className="text-[11px] text-slate-400">BEFORE</div>
                         <div className="mt-0.5 font-mono font-semibold text-rose-300">
-                          HTTP {beforeSnap?.httpStatus ?? 404} · 0 XLM
+                          {beforeSnap?.exists ? "Already Active" : "Empty Wallet · 0 XLM"}
                         </div>
                       </div>
                       <div className="rounded-lg bg-slate-950/70 p-2.5">
-                        <div className="text-[11px] text-slate-400">AFTER (1 ATOMIC TX)</div>
+                        <div className="text-[11px] text-slate-400">AFTER (1 STEP)</div>
                         <div className="mt-0.5 font-mono font-semibold text-emerald-300">
-                          HTTP {afterSnap.httpStatus} · {Number(afterSnap.xlm).toFixed(1)} XLM ·{" "}
+                          Active · {Number(afterSnap.xlm).toFixed(1)} XLM ·{" "}
                           {Number(afterSnap.usdc).toFixed(4)} USDC
                         </div>
                         <div className="mt-0.5 text-[11px] text-cyan-300">
-                          Trustlines: {afterSnap.hasUsdcTrustline ? "USDC ✓" : ""}{" "}
+                          Enabled: {afterSnap.hasUsdcTrustline ? "USDC ✓" : ""}{" "}
                           {afterSnap.hasEurcTrustline ? "EURC ✓" : ""}
                         </div>
                       </div>

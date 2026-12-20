@@ -87,6 +87,65 @@ export function shortenAddr(addr: string, head = 6, tail = 6): string {
   return `${addr.slice(0, head)}...${addr.slice(-tail)}`;
 }
 
+/**
+ * Translates raw wallet, network, or smart-contract errors into clear, plain English.
+ */
+export function friendlyErrorMessage(err: unknown): string {
+  let raw = "";
+  if (typeof err === "string") {
+    raw = err;
+  } else if (err instanceof Error) {
+    raw = err.message;
+  } else if (err && typeof err === "object" && "message" in err) {
+    raw = String((err as { message?: unknown }).message ?? "");
+  } else {
+    raw = String(err ?? "");
+  }
+
+  // Try parsing JSON error strings like {"code":-4,"message":"The user rejected this request."}
+  if (raw.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw) as { message?: string; error?: string };
+      raw = parsed.message || parsed.error || raw;
+    } catch {
+      // keep raw
+    }
+  }
+
+  const lower = raw.toLowerCase();
+  if (lower.includes("rejected") || lower.includes("cancel") || lower.includes("denied")) {
+    return "You cancelled the wallet request. Click the button again whenever you're ready.";
+  }
+  if (lower.includes("not detected") || lower.includes("not installed")) {
+    return "Varial wallet wasn't found in your browser. You can still try the full demo right now by clicking 'Create Empty Test Wallet'.";
+  }
+  if (lower.includes("error(contract, #5)")) {
+    return "This deposit is too small to cover the wallet setup cost. Your USDC is still safe and can be refunded.";
+  }
+  if (lower.includes("error(contract, #6)")) {
+    return "Paused for your safety: one of the live price feeds is out of date. Please try again shortly.";
+  }
+  if (lower.includes("error(contract, #7)")) {
+    return "Paused for your safety: the two price feeds disagree by too much right now.";
+  }
+  if (lower.includes("error(contract, #9)") || lower.includes("error(contract, #10)")) {
+    return "The XLM setup pool is temporarily low. Your USDC is still safe and can be claimed later or refunded.";
+  }
+  if (lower.includes("error(contract, #4)")) {
+    return "This deposit has already been claimed or refunded.";
+  }
+  if (lower.includes("error(contract, #13)")) {
+    return "Blocked: the requested fee is higher than the maximum allowed limit.";
+  }
+  if (lower.includes("rate limit")) {
+    return "Too many requests in a short time. Please wait a few seconds and try again.";
+  }
+  if (lower.includes("timeout") || lower.includes("timed out")) {
+    return "The network is taking a little longer than usual. Please try again in a moment.";
+  }
+  return raw || "Something went wrong. Please try again.";
+}
+
 function base64ToUint8Array(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -202,15 +261,15 @@ export async function connectVarialWallet(): Promise<string> {
   const conn = await freighterIsConnected();
   if (!conn.isConnected) {
     throw new Error(
-      "Varial / Freighter extension not detected. Install Varial or use the 1-Click Ephemeral 0-XLM Wallet button for instant testing."
+      "Varial wallet wasn't found in your browser. You can still try the full demo right now by clicking 'Create Empty Test Wallet'."
     );
   }
   const access = await freighterRequestAccess();
   if (access.error) {
-    throw new Error(typeof access.error === "string" ? access.error : JSON.stringify(access.error));
+    throw new Error(friendlyErrorMessage(access.error));
   }
   if (!access.address) {
-    throw new Error("Varial / Freighter returned an empty address.");
+    throw new Error("Could not read your wallet address from Varial. Please try connecting again.");
   }
   return access.address;
 }

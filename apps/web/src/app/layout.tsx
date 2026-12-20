@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Landpad Control Room — Zero-XLM Onboarding for Stellar Protocol 30",
+  title: "Landpad — Receive USDC in an Empty Stellar Wallet in 1 Click",
   description:
-    "Self-sustaining, multi-oracle-priced, zero-XLM onboarding and programmable arrival protocol on Stellar Protocol 30 Testnet.",
+    "Receive USDC in a brand-new, empty Stellar wallet with zero XLM required. Turn on your wallet, enable USDC, and claim your money in 1 click.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

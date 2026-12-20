@@ -68,7 +68,7 @@
 - [x] Deploy hosted live demo (Vercel) with Testnet server env vars and verify end-to-end in an incognito browser (`https://uselandpad.vercel.app`).
 
 ## Phase 17–20: Benchmarks, Docs, Fresh-Clone QA & Submission
-- [ ] Implement `bench/run-bench.ts` (`pnpm bench`) measuring real Testnet CPU instructions, memory, tx sizes, and fees + running all 6 live adversarial checks and outputting JSON + Markdown table.
+- [x] Implement `bench/run-bench.ts` (`pnpm bench`) measuring real Testnet CPU instructions, memory, tx sizes, and fees + running all 6 live adversarial checks and outputting JSON + Markdown table.
 - [ ] Write `README.md` (problem, architecture, live demo link, Contract IDs, verified tx hashes, benchmark table, explicit live-oracle vs Attack Lab `mock_oracle` disclosure, 1-command "How to run").
 - [ ] Write strictly factual, Rule 5–compliant `AGENTS.md` (setup, env vars, commands, contract IDs, deterministic verification steps — zero hype or scoring hints).
 - [ ] Write honest `LIMITATIONS.md` (Testnet-only, unaudited contracts, relayer centralization tradeoff, oracle heartbeat assumptions).

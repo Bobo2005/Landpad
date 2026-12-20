@@ -1,0 +1,170 @@
+{
+  "generatedAt": "2026-12-20T16:41:20.027Z",
+  "network": "Stellar Protocol 30 (Bell) Testnet",
+  "mainContractId": "CDQFELD3GYTEI3723BEIKQAVBE6HCBU24D3UFZFJJRXFZ5M3DNL25ZXC",
+  "attackLabContractId": "CCZY3QCTXXXPMTWHIX52CF6ENBFQJJZ5QFN5LGWW4ZIMDC56SPVTAZX4",
+  "wasmSizeBytes": 27148,
+  "resourceProfiles": [
+    {
+      "operation": "land_usdc",
+      "cpuInstructions": 1162613,
+      "readBytes": 116,
+      "writeBytes": 1860,
+      "txSizeBytes": 1156,
+      "minResourceFeeStroops": 386713,
+      "networkFeeXlm": "0.0386813",
+      "latencyMs": 6796,
+      "txHash": "96c438f48ebe8b19425eba4eceedc9dec82232bdc7a3f6a7a2a40cccb2e13053",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/96c438f48ebe8b19425eba4eceedc9dec82232bdc7a3f6a7a2a40cccb2e13053"
+    },
+    {
+      "operation": "claim_and_activate (Standard)",
+      "cpuInstructions": 4465585,
+      "readBytes": 156,
+      "writeBytes": 2252,
+      "txSizeBytes": 1696,
+      "minResourceFeeStroops": 868838,
+      "networkFeeXlm": "0.0868938",
+      "latencyMs": 5640,
+      "txHash": "af103cdf5d32642ac01d5c852a031e71aef04ab61fd310346ca1aef8f140b83f",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/af103cdf5d32642ac01d5c852a031e71aef04ab61fd310346ca1aef8f140b83f"
+    },
+    {
+      "operation": "claim_and_activate (MultiAsset)",
+      "cpuInstructions": 4638782,
+      "readBytes": 312,
+      "writeBytes": 2368,
+      "txSizeBytes": 1980,
+      "minResourceFeeStroops": 872403,
+      "networkFeeXlm": "0.0872503",
+      "latencyMs": 5814,
+      "txHash": "9a6760c069226be155ca2438f897718ce3e712d273ac4d8f61fa3e91c4bcf34a",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9a6760c069226be155ca2438f897718ce3e712d273ac4d8f61fa3e91c4bcf34a"
+    },
+    {
+      "operation": "claim_and_activate (SponsorTank)",
+      "cpuInstructions": 2387798,
+      "readBytes": 156,
+      "writeBytes": 1292,
+      "txSizeBytes": 1564,
+      "minResourceFeeStroops": 867516,
+      "networkFeeXlm": "0.0867616",
+      "latencyMs": 4872,
+      "txHash": "8dba9f4edbea0258164cf0f066fdf743356a980d6a4daefae2efb47aef414f22",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/8dba9f4edbea0258164cf0f066fdf743356a980d6a4daefae2efb47aef414f22"
+    },
+    {
+      "operation": "claim_direct ($0.00 fee)",
+      "cpuInstructions": 1958046,
+      "readBytes": 260,
+      "writeBytes": 844,
+      "txSizeBytes": 1096,
+      "minResourceFeeStroops": 861141,
+      "networkFeeXlm": "0.0861241",
+      "latencyMs": 5312,
+      "txHash": "47d713865a9b12ffff28cde8ec1c52b8c862b9f11b8a6cbfd9d34ab03a56a09c",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/47d713865a9b12ffff28cde8ec1c52b8c862b9f11b8a6cbfd9d34ab03a56a09c"
+    },
+    {
+      "operation": "update_config_admin",
+      "cpuInstructions": 838299,
+      "readBytes": 0,
+      "writeBytes": 1092,
+      "txSizeBytes": 528,
+      "minResourceFeeStroops": 8530,
+      "networkFeeXlm": "0.0008630",
+      "latencyMs": 4358,
+      "txHash": "3e6a0147e29a6e61b396c0f173916538a1fc308b5857b07d2c06f0db4d7b4c8e",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/3e6a0147e29a6e61b396c0f173916538a1fc308b5857b07d2c06f0db4d7b4c8e"
+    }
+  ],
+  "adversarialChecks": [
+    {
+      "id": 1,
+      "name": "Dust Deposit Trap (0.05 USDC)",
+      "passed": true,
+      "expected": "Error(Contract, #5) InsufficientForActivation",
+      "actual": "HostError: Error(Contract, #5)",
+      "usesMockOracle": false,
+      "txHash": "5ca0d6e7385d9137aa3eab7a90cf11213e37bd136d9f3d542a46508a5095de5b"
+    },
+    {
+      "id": 2,
+      "name": "Already-Active Zero Double-Charge",
+      "passed": true,
+      "expected": "10000000 stroops (100% of 1.00 USDC, $0.00 fee)",
+      "actual": "Delivered 10000000 stroops ($0.00 fee)",
+      "usesMockOracle": false,
+      "txHash": "47d713865a9b12ffff28cde8ec1c52b8c862b9f11b8a6cbfd9d34ab03a56a09c"
+    },
+    {
+      "id": 3,
+      "name": "Single-Oracle Spoof & Stale Feed (Attack Lab mock_oracle)",
+      "passed": true,
+      "expected": "Error(Contract, #7) OracleSpreadTooHigh & Error(Contract, #6) OracleStale",
+      "actual": "Spoof=#7; Stale=#6",
+      "usesMockOracle": true,
+      "txHash": "52d6dd07091dd91384e4fb3530e61ac4656b0547d3ffbcf99c948108da55da7c"
+    },
+    {
+      "id": 4,
+      "name": "Empty Sponsor Tank Fallback",
+      "passed": true,
+      "expected": "Error(Contract, #10) InsufficientSponsorTank",
+      "actual": "HostError: Error(Contract, #10)",
+      "usesMockOracle": false,
+      "txHash": "191f4bfe27742680c74e5a551cd552935920340f9e1afd9ba0dac59ad0434ef3"
+    },
+    {
+      "id": 5,
+      "name": "Replay Already-Claimed Landing",
+      "passed": true,
+      "expected": "Error(Contract, #4) NotPending",
+      "actual": "HostError: Error(Contract, #4)",
+      "usesMockOracle": false
+    },
+    {
+      "id": 6,
+      "name": "Fee Hike Above Hard Ceiling ($0.90 > $0.50)",
+      "passed": true,
+      "expected": "Error(Contract, #13) FeeExceedsCap",
+      "actual": "HostError: Error(Contract, #13)",
+      "usesMockOracle": false
+    }
+  ],
+  "storageComparison": [
+    {
+      "dApps": 1,
+      "landpadCap84Contracts": 1,
+      "landpadTotalWasmBytes": 27148,
+      "standaloneContracts": 1,
+      "standaloneTotalWasmBytes": 27148,
+      "savingsPct": "0.0%"
+    },
+    {
+      "dApps": 10,
+      "landpadCap84Contracts": 1,
+      "landpadTotalWasmBytes": 27148,
+      "standaloneContracts": 10,
+      "standaloneTotalWasmBytes": 271480,
+      "savingsPct": "90.0%"
+    },
+    {
+      "dApps": 100,
+      "landpadCap84Contracts": 1,
+      "landpadTotalWasmBytes": 27148,
+      "standaloneContracts": 100,
+      "standaloneTotalWasmBytes": 2714800,
+      "savingsPct": "99.0%"
+    },
+    {
+      "dApps": 1000,
+      "landpadCap84Contracts": 1,
+      "landpadTotalWasmBytes": 27148,
+      "standaloneContracts": 1000,
+      "standaloneTotalWasmBytes": 27148000,
+      "savingsPct": "99.9%"
+    }
+  ],
+  "allAttacksPassed": true
+}

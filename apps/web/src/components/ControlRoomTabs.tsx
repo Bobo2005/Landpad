@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { formatStroops, shortenAddr } from "@/lib/stellar-browser";
+import { formatStroops, friendlyErrorMessage, shortenAddr } from "@/lib/stellar-browser";
 
 const CIRCLE_CCTP = {
   domainId: 27,
@@ -22,12 +22,6 @@ const CIRCLE_CCTP = {
   messageTransmitter: "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY",
   cctpForwarder: "CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ",
 };
-
-function bytesToHex(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, "0");
-  return out;
-}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = "";
@@ -44,22 +38,22 @@ function encodeWAddress(contractId: string, sponsorId: bigint): string {
 }
 
 // -----------------------------------------------------------------------------
-// 1. CCTP Bridge Panel (Circle Domain 27 Hook Inspector)
+// 1. Cross-Chain Transfer Panel (Circle CCTP)
 // -----------------------------------------------------------------------------
 
 export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) {
   const [recipient, setRecipient] = useState<string>(() => Keypair.random().publicKey());
-  const [amount6Input, setAmount6Input] = useState<string>("100.000000");
+  const [amountInput, setAmountInput] = useState<string>("100.00");
   const [sponsorIdInput, setSponsorIdInput] = useState<string>("1");
 
-  const hookPreview = useMemo(() => {
+  const preview = useMemo(() => {
     try {
       if (!StrKey.isValidEd25519PublicKey(recipient.trim())) {
-        return { error: "Enter a valid Stellar G... recipient address." };
+        return { error: "Please enter a valid Stellar wallet address (starts with G)." };
       }
-      const parsedFloat = Number(amount6Input);
+      const parsedFloat = Number(amountInput);
       if (Number.isNaN(parsedFloat) || parsedFloat <= 0) {
-        return { error: "Enter a positive EVM USDC amount (6 decimals)." };
+        return { error: "Please enter a positive USDC amount." };
       }
       const amount6 = BigInt(Math.round(parsedFloat * 1_000_000));
       const amount7 = amount6 * 10n;
@@ -76,15 +70,15 @@ export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) 
       const raw = new Uint8Array(vec.toXDR());
       return {
         error: null,
+        displayAmount: parsedFloat.toFixed(2),
         amount6: amount6.toString(),
         amount7: amount7.toString(),
-        hex: "0x" + bytesToHex(raw),
         base64: bytesToBase64(raw),
       };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : "Encoding error" };
+      return { error: friendlyErrorMessage(e) };
     }
-  }, [mainContractId, recipient, amount6Input, sponsorIdInput]);
+  }, [mainContractId, recipient, amountInput, sponsorIdInput]);
 
   return (
     <div className="space-y-6">
@@ -92,19 +86,18 @@ export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) 
         <div className="flex items-center gap-2 text-cyan-300">
           <Layers className="h-5 w-5" />
           <h2 className="text-lg font-bold text-white">
-            Circle CCTP Stellar Hook Inspector (Domain {CIRCLE_CCTP.domainId})
+            Send USDC From Ethereum or Base to an Empty Stellar Wallet
           </h2>
         </div>
         <p className="mt-2 text-sm text-slate-300">
-          Circle’s official Stellar CCTP forwarder requires destinations to hold a USDC trustline.
-          By routing CCTP transfers to Landpad’s <code className="text-cyan-300">on_cctp_receive</code> hook,
-          6-decimal EVM USDC is safely scaled (<code className="text-cyan-300">* 10</code>) to 7-decimal Stellar USDC and held in the Pending Vault—never reverting on a `0 XLM` MetaMask Stellar address.
+          When you send USDC from another blockchain (like Ethereum or Base via Circle), Stellar normally rejects it if your destination wallet isn&apos;t set up yet.
+          Landpad receives the transfer into a safe holding vault and automatically converts Ethereum&apos;s 6-decimal USDC format into Stellar&apos;s 7-decimal format so not a single cent is lost.
         </p>
 
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           <div className="md:col-span-2">
             <label className="text-xs font-medium text-slate-400">
-              Destination Stellar G... Address (Even Uninitialized 0-XLM)
+              Destination Stellar Wallet (Works Even If Brand-New & Empty)
             </label>
             <input
               value={recipient}
@@ -113,10 +106,10 @@ export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) 
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-400">EVM USDC (6 Decimals)</label>
+            <label className="text-xs font-medium text-slate-400">Amount to Send (USDC)</label>
             <input
-              value={amount6Input}
-              onChange={(e) => setAmount6Input(e.target.value)}
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
             />
           </div>
@@ -124,7 +117,7 @@ export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) 
 
         <div className="mt-4 max-w-xs">
           <label className="text-xs font-medium text-slate-400">
-            Optional Sponsor Tank ID (blank = Reserve Pool)
+            Partner App Sponsor ID (optional — leave blank for standard setup)
           </label>
           <input
             value={sponsorIdInput}
@@ -134,30 +127,30 @@ export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) 
           />
         </div>
 
-        {hookPreview.error ? (
+        {preview.error ? (
           <div className="mt-4 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
-            {hookPreview.error}
+            {preview.error}
           </div>
         ) : (
           <div className="mt-5 space-y-3 rounded-xl border border-slate-800 bg-slate-950/80 p-4 text-xs">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <div className="text-slate-400">EVM / CCTP Input (10^6 units)</div>
+                <div className="text-slate-400">Amount Sent from Ethereum / Base</div>
                 <div className="mt-0.5 font-mono text-sm font-semibold text-amber-300">
-                  {hookPreview.amount6}
+                  ${preview.displayAmount} USDC ({preview.amount6} raw units)
                 </div>
               </div>
               <div>
-                <div className="text-slate-400">Stellar Native Output (10^7 stroops, checked * 10)</div>
+                <div className="text-slate-400">Exact Amount Held on Stellar</div>
                 <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-300">
-                  {hookPreview.amount7}
+                  ${preview.displayAmount} USDC ({preview.amount7} Stellar units)
                 </div>
               </div>
             </div>
             <div>
-              <div className="text-slate-400">XDR Hook Payload (Base64 for CctpForwarder)</div>
+              <div className="text-slate-400">Ready-to-Use Circle Transfer Attachment</div>
               <div className="mt-1 break-all rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-cyan-200">
-                {hookPreview.base64}
+                {preview.base64}
               </div>
             </div>
           </div>
@@ -167,9 +160,9 @@ export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) 
       {/* Official Circle Testnet Contracts */}
       <div className="grid gap-3 md:grid-cols-3">
         {[
-          { label: "Circle CctpForwarder (Hook)", id: CIRCLE_CCTP.cctpForwarder },
-          { label: "Circle TokenMessengerMinter", id: CIRCLE_CCTP.tokenMessengerMinter },
-          { label: "Circle MessageTransmitter", id: CIRCLE_CCTP.messageTransmitter },
+          { label: "Circle Transfer Forwarder (Testnet)", id: CIRCLE_CCTP.cctpForwarder },
+          { label: "Circle Token Bridge (Testnet)", id: CIRCLE_CCTP.tokenMessengerMinter },
+          { label: "Circle Message Verifier (Testnet)", id: CIRCLE_CCTP.messageTransmitter },
         ].map((c) => (
           <a
             key={c.id}
@@ -193,7 +186,7 @@ export function CctpBridgePanel({ mainContractId }: { mainContractId: string }) 
 }
 
 // -----------------------------------------------------------------------------
-// 2. Attack Lab Panel (6 Live On-Chain Adversarial Tests)
+// 2. Safety Tests Panel (6 Live On-Chain Protections)
 // -----------------------------------------------------------------------------
 
 interface AttackResult {
@@ -207,42 +200,48 @@ interface AttackResult {
   note: string;
 }
 
-const ATTACK_TESTS = [
+const SAFETY_TESTS = [
   {
     id: "dust",
-    title: "1. Dust Deposit Trap (0.05 USDC)",
-    desc: "Lands 0.05 USDC (< $0.34 activation fee) and proves claim_and_activate rejects #5 while preserving refundability.",
-    badge: "Main Contract · Live Oracles",
+    title: "1. Tiny Deposit Protection ($0.05)",
+    desc: "If someone sends too little USDC to cover wallet setup, Landpad blocks activation cleanly so your money is never trapped and can be refunded.",
+    badge: "Live Main App",
+    plainPass: "Protected: Too-small deposit was safely rejected and kept refundable.",
   },
   {
     id: "already-active",
-    title: "2. Already-Active Zero Double-Charge",
-    desc: "Verifies $0.00 activation fee fast-path (claim_direct / SponsorTank) with live confirmed Stellar Expert proof.",
-    badge: "Main Contract · Live",
+    title: "2. No Double-Charging Active Wallets",
+    desc: "Sends $1.00 USDC to an already-active wallet and delivers 100% ($1.00) with $0.00 setup fee.",
+    badge: "Live Main App",
+    plainPass: "Protected: Active wallet received 100% ($1.00 USDC) with $0.00 fee.",
   },
   {
     id: "oracle-spoof-stale",
-    title: "3. Single-Oracle Spoof ($0.02 vs $0.12) & Stale Feed",
-    desc: "Triggers live #7 OracleSpreadTooHigh and #6 OracleStale rejections on-chain, then restores healthy feeds.",
-    badge: "Attack Lab · mock_oracle",
+    title: "3. Fake or Outdated Price Defense",
+    desc: "Simulates one price feed reporting a fake $0.02 price and an outdated price—proving Landpad blocks both automatically.",
+    badge: "Isolated Test Sandbox",
+    plainPass: "Protected: Both the fake price ($0.02 vs $0.12) and the outdated price were blocked.",
   },
   {
     id: "empty-pool-tank",
-    title: "4. Empty Sponsor Tank / Pool Fallback",
-    desc: "Lands 3 USDC targeting unfunded Tank #999999 and proves clean #10 rejection with zero trapped funds.",
-    badge: "Main Contract · Live",
+    title: "4. Empty Pool Safety Net",
+    desc: "If a partner app's funding tank is empty, activation stops safely without locking the user's USDC.",
+    badge: "Live Main App",
+    plainPass: "Protected: Empty funding tank was rejected cleanly; user USDC stayed safe.",
   },
   {
     id: "replay-unauth",
-    title: "5. Replay & Unauthorized Claim Protection",
-    desc: "Attempts to replay already-claimed PendingLanding #1 and proves deterministic #4 NotPending rejection.",
-    badge: "Main Contract · Live",
+    title: "5. Double-Claim & Theft Prevention",
+    desc: "Tries to claim an already-completed deposit a second time and proves it is permanently blocked.",
+    badge: "Live Main App",
+    plainPass: "Protected: Attempting to claim the same deposit twice was blocked.",
   },
   {
     id: "fee-cap-gov",
-    title: "6. Unauthorized Fee Hike & Governance Cap",
-    desc: "Attempts to hike service_fee_usdc to $0.90 (> $0.50 ceiling) and proves on-chain #13 FeeExceedsCap rejection.",
-    badge: "Main Contract · Live",
+    title: "6. Fee-Hike Lock (Maximum Fee Limit)",
+    desc: "Tries to raise the service fee to $0.90 (above the hard $0.50 limit) and proves the rule cannot be broken.",
+    badge: "Live Main App",
+    plainPass: "Protected: Raising the fee above the $0.50 maximum was blocked on-chain.",
   },
 ] as const;
 
@@ -260,7 +259,7 @@ export function AttackLabPanel() {
         body: JSON.stringify({ testId }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Attack test failed");
+      if (!res.ok) throw new Error(json.error || "Safety test could not finish.");
       setResults((prev) => ({ ...prev, [testId]: json as AttackResult }));
     } catch (err) {
       setResults((prev) => ({
@@ -268,12 +267,12 @@ export function AttackLabPanel() {
         [testId]: {
           testId,
           passed: false,
-          expectedCode: "Expected deterministic rejection",
-          actualOutput: err instanceof Error ? err.message : "Error",
+          expectedCode: "",
+          actualOutput: friendlyErrorMessage(err),
           contractId: "",
           usesMockOracle: testId === "oracle-spoof-stale",
           explorerUrl: "",
-          note: "Execution error",
+          note: friendlyErrorMessage(err),
         },
       }));
     } finally {
@@ -283,7 +282,7 @@ export function AttackLabPanel() {
 
   const runAll = async () => {
     setRunningAll(true);
-    for (const t of ATTACK_TESTS) {
+    for (const t of SAFETY_TESTS) {
       await runSingle(t.id);
     }
     setRunningAll(false);
@@ -291,23 +290,21 @@ export function AttackLabPanel() {
 
   return (
     <div className="space-y-6">
-      {/* Honest Transparency Badge */}
+      {/* Honest Plain-English Transparency Note */}
       <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-950/20 p-4 text-sm text-amber-100">
         <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
         <div>
-          <span className="font-semibold text-amber-300">Oracle Transparency Disclosure:</span>{" "}
-          Test #3 (Oracle Spoof & Stale Feed) runs against our isolated <strong>Attack Lab</strong> contract using{" "}
-          <code className="rounded bg-slate-900 px-1.5 py-0.5 text-amber-200">mock_oracle</code> so judges can safely simulate spoofed/stale feeds on-chain. The{" "}
-          <strong>Hero 1-Click Demo</strong> and Tests #1, #2, #4, #5, and #6 run directly against our <strong>Main Landpad</strong> contract backed by{" "}
-          <strong>live Reflector + RedStone</strong> Stellar Testnet oracles.
+          <span className="font-semibold text-amber-300">How these tests work:</span>{" "}
+          Every button below runs a real check on Stellar Testnet. Test #3 uses a separate test price feed so we can safely simulate a fake or outdated price without touching the main app—while the{" "}
+          <strong>1-Click Demo</strong> and all other tests run directly on the main app using live market prices.
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-white">Live On-Chain Attack Lab</h2>
+          <h2 className="text-xl font-bold text-white">Live Safety & Protection Tests</h2>
           <p className="text-sm text-slate-400">
-            Click any test to verify deterministic Soroban Protocol 30 error codes live on Testnet.
+            Click any test below to prove live on Stellar Testnet that user funds cannot be stolen, double-charged, or trapped.
           </p>
         </div>
         <button
@@ -316,12 +313,12 @@ export function AttackLabPanel() {
           className="inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition hover:bg-rose-400 disabled:opacity-50"
         >
           {runningAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldAlert className="h-4 w-4" />}
-          Run All 6 Live Attack Tests
+          Run All 6 Safety Tests
         </button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        {ATTACK_TESTS.map((t) => {
+        {SAFETY_TESTS.map((t) => {
           const r = results[t.id];
           const busy = runningId === t.id;
           return (
@@ -339,7 +336,7 @@ export function AttackLabPanel() {
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:border-cyan-500/50 hover:text-cyan-300 disabled:opacity-50"
                 >
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                  Fire Test
+                  Run Test
                 </button>
               </div>
               <p className="mt-1.5 text-xs text-slate-400">{t.desc}</p>
@@ -357,12 +354,12 @@ export function AttackLabPanel() {
                       {r.passed ? (
                         <>
                           <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                          <span className="text-emerald-300">DEFENSE PASSED</span>
+                          <span className="text-emerald-300">PROTECTED — TEST PASSED</span>
                         </>
                       ) : (
                         <>
                           <XCircle className="h-4 w-4 text-rose-400" />
-                          <span className="text-rose-300">FAILED</span>
+                          <span className="text-rose-300">NEEDS ATTENTION</span>
                         </>
                       )}
                     </span>
@@ -373,14 +370,11 @@ export function AttackLabPanel() {
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-mono text-cyan-300 hover:underline"
                       >
-                        Explorer <ExternalLink className="h-3 w-3" />
+                        View Proof <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                   </div>
-                  <div className="font-mono text-[11px] text-slate-300">
-                    Expected: {r.expectedCode}
-                  </div>
-                  <div className="break-all font-mono text-[11px] text-slate-400">{r.actualOutput}</div>
+                  <div className="text-slate-200">{r.passed ? t.plainPass : r.actualOutput}</div>
                 </div>
               )}
             </div>
@@ -392,7 +386,7 @@ export function AttackLabPanel() {
 }
 
 // -----------------------------------------------------------------------------
-// 3. Reserve Pool & Governance Panel
+// 3. Funding Pool & Rules Panel
 // -----------------------------------------------------------------------------
 
 interface PoolGovProps {
@@ -423,41 +417,40 @@ export function ReservePoolGovPanel({
       const id = BigInt(Math.max(0, Number(tankIdInput || "0")));
       return encodeWAddress(mainContractId, id);
     } catch {
-      return "Enter a valid non-negative integer u64 Sponsor ID";
+      return "Please enter a whole number (0 or higher).";
     }
   }, [mainContractId, tankIdInput]);
 
   return (
     <div className="space-y-6">
-      {/* Self-Sustaining Reserve Pool */}
+      {/* Community Setup Pool */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
         <div className="flex items-center gap-2">
           <Coins className="h-5 w-5 text-cyan-400" />
           <h2 className="text-lg font-bold text-white">
-            Self-Sustaining XLM-to-USDC Reserve Pool (LP Inventory)
+            Self-Sustaining Community XLM Pool
           </h2>
         </div>
         <p className="mt-1.5 text-sm text-slate-400">
-          Permissionless XLM inventory pool: LPs deposit XLM (<code className="text-cyan-300">deposit_xlm_pool</code>) and earn fair oracle-priced USDC + a flat{" "}
-          <code className="text-cyan-300">$0.10</code> onboarding fee whenever non-sponsored users activate a wallet. LPs can withdraw their proportional remaining XLM + earned USDC anytime via{" "}
-          <code className="text-cyan-300">withdraw_lp</code>.
+          Instead of a single company losing money paying for everyone&apos;s wallet setup, anyone can supply XLM to this shared pool.
+          Each time a new user activates a wallet, the pool supplies their 2.0 XLM and receives fair market value in USDC plus a small $0.10 fee. Contributors can withdraw their remaining XLM and earned USDC anytime.
         </p>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-3">
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <div className="text-xs text-slate-400">Available Pool XLM</div>
+            <div className="text-xs text-slate-400">XLM Ready for New Wallets</div>
             <div className="mt-1 font-mono text-2xl font-bold text-cyan-300">
               {pool ? `${formatStroops(pool.totalPoolXlm, 2)} XLM` : "..."}
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <div className="text-xs text-slate-400">Earned Pool USDC</div>
+            <div className="text-xs text-slate-400">USDC Earned by Pool</div>
             <div className="mt-1 font-mono text-2xl font-bold text-emerald-300">
               {pool ? `$${formatStroops(pool.totalPoolUsdc, 4)}` : "..."}
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-            <div className="text-xs text-slate-400">Total LP Shares</div>
+            <div className="text-xs text-slate-400">Active Pool Shares</div>
             <div className="mt-1 font-mono text-2xl font-bold text-slate-200">
               {pool ? formatStroops(pool.totalLpShares, 2) : "..."}
             </div>
@@ -465,21 +458,21 @@ export function ReservePoolGovPanel({
         </div>
       </div>
 
-      {/* CAP-84 W... Sponsor Tank Inspector */}
+      {/* Partner App Free-Welcome Tank Lookup */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
         <h3 className="text-base font-bold text-white">
-          Protocol 30 CAP-84 <code className="text-cyan-300">W...</code> dApp Sponsor Tank Inspector
+          Partner App Free-Welcome Tank Lookup
         </h3>
         <p className="mt-1 text-sm text-slate-400">
-          One Landpad contract hosts unlimited dApp Welcome Tanks via Protocol 30 muxed contract addresses (<code className="text-cyan-300">W...</code>). Tank #1 currently holds{" "}
+          Any app on Stellar gets its own dedicated deposit address to pre-fund free ($0.00 fee) wallet setups for its users. Partner Tank #1 currently has{" "}
           <strong className="text-emerald-300">
             {sponsorTank1Xlm ? `${formatStroops(sponsorTank1Xlm, 2)} XLM` : "..."}
-          </strong>
-          .
+          </strong>{" "}
+          available.
         </p>
         <div className="mt-4 grid gap-4 md:grid-cols-4">
           <div>
-            <label className="text-xs text-slate-400">Sponsor Tank ID (u64)</label>
+            <label className="text-xs text-slate-400">Partner App ID</label>
             <input
               type="number"
               min={0}
@@ -490,7 +483,7 @@ export function ReservePoolGovPanel({
           </div>
           <div className="md:col-span-3">
             <label className="text-xs text-slate-400">
-              Derived CAP-84 Muxed Contract Address (`W...`)
+              Dedicated Deposit Address for This Partner App
             </label>
             <div className="mt-1 break-all rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs text-cyan-300">
               {derivedW}
@@ -499,13 +492,11 @@ export function ReservePoolGovPanel({
         </div>
       </div>
 
-      {/* Governance & Fee-Cap Guard */}
+      {/* Fee Limits & Safety Rules */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
         <div className="flex items-center gap-2">
           <ShieldCheck className="h-5 w-5 text-emerald-400" />
-          <h3 className="text-base font-bold text-white">
-            On-Chain Governance & Fee-Cap Guardrails
-          </h3>
+          <h3 className="text-base font-bold text-white">Built-In Fee Limits & Safety Rules</h3>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
@@ -515,24 +506,24 @@ export function ReservePoolGovPanel({
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-            <div className="text-slate-400">Hard Fee Ceiling</div>
+            <div className="text-slate-400">Maximum Allowed Fee</div>
             <div className="mt-1 font-mono text-base font-bold text-emerald-300">
               {config ? `$${formatStroops(config.maxServiceFeeUsdc, 2)} USDC` : "..."}
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-            <div className="text-slate-400">Max Oracle Spread</div>
+            <div className="text-slate-400">Max Price Difference</div>
             <div className="mt-1 font-mono text-base font-bold text-white">
-              {config ? `${config.maxOracleSpreadBps} bps (${config.maxOracleSpreadBps / 100}%)` : "..."}
+              {config ? `${config.maxOracleSpreadBps / 100}%` : "..."}
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-            <div className="text-slate-400">Governance Mode</div>
+            <div className="text-slate-400">Settings Protection</div>
             <div className="mt-1 font-mono text-sm font-bold text-cyan-300">
-              {config?.pqEnabled ? "CAP-87 ML-DSA-65 PQ" : "Admin Cap + PQ Ready"}
+              {config?.pqEnabled ? "Quantum-Safe Lock" : "Fee-Cap Protected"}
             </div>
             <div className="mt-0.5 text-[11px] text-slate-500">
-              Nonce: {config?.governanceNonce ?? "0"}
+              Updates applied: {config?.governanceNonce ?? "0"}
             </div>
           </div>
         </div>
