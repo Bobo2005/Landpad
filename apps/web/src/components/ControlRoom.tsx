@@ -200,13 +200,7 @@ export default function ControlRoom() {
   };
 
   const handleAtomicActivate = async () => {
-    if (!landingReceipt || !sponsorMeta) return;
-    if (!ephemeralKp) {
-      setErrorMsg(
-        "Browser 1-tap auth signing is active for generated 0-XLM ephemeral wallets. Click 'Generate Brand-New 0-XLM Wallet' above to run the full 0-XLM atomic claim in 1 click."
-      );
-      return;
-    }
+    if (!landingReceipt || !sponsorMeta || !walletAddr) return;
 
     setErrorMsg(null);
     setBusyStep("activate");
@@ -219,6 +213,7 @@ export default function ControlRoom() {
       const signedXdr = await buildBrowserSponsoredClaimXdr({
         contractId: sponsorMeta.mainContractId,
         sponsorPublicKey: sponsorMeta.sponsorPublicKey,
+        recipientAddress: walletAddr,
         recipientKeypair: ephemeralKp,
         landingId: landingReceipt.landingId,
         recipe,

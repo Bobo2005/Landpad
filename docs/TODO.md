@@ -65,7 +65,7 @@
 - [x] Build **Attack Lab** tab (1-click execution of all 6 live Testnet tests with clear `mock_oracle` badge on oracle fault tests).
 - [x] Build **Reserve Pool & Governance** tab (live LP stats, `W...` Sponsor Tank display, admin/PQ console).
 - [x] Wire root `pnpm demo` script and verify locally.
-- [ ] Deploy hosted live demo (Vercel) with Testnet server env vars and verify end-to-end in an incognito browser.
+- [x] Deploy hosted live demo (Vercel) with Testnet server env vars and verify end-to-end in an incognito browser (`https://uselandpad.vercel.app`).
 
 ## Phase 17–20: Benchmarks, Docs, Fresh-Clone QA & Submission
 - [ ] Implement `bench/run-bench.ts` (`pnpm bench`) measuring real Testnet CPU instructions, memory, tx sizes, and fees + running all 6 live adversarial checks and outputting JSON + Markdown table.

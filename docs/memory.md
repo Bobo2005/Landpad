@@ -80,6 +80,7 @@
   - Admin: `GBOKAFTPG3PPJ77FFATHVJZPYQFTCQYWOKKMZBNJYYE5QJCYZAY2FS5B`
   - Sponsor: `GC44AVITRZGDIRF6DX3TAXC7V7NM6XTCR3BWAIEUIWCFOTUIU3IK5K25`
   - Demo Sender: `GASGGOXOPVWXM57UUA5BW5FWTDSCTH3NTZVTNEWGIE4IHEC5FYRLQDUE`
+- **Live Hosted Control Room URL (Vercel):** `https://uselandpad.vercel.app` (Verified live on Protocol 30 Testnet: live Reflector + RedStone quote `$0.1172`, Reserve Pool `45.5 XLM`, Tank `#1` `18.0 XLM`, ephemeral `HTTP 404` wallet generation working!)
 - **Sample `W...` Sponsor Tank Muxed Address (Sponsor ID `1`, `CAP-84`):** `WDQFELD3GYTEI3723BEIKQAVBE6HCBU24D3UFZFJJRXFZ5M3DNL24AAAAAAAAAAAAHL4G`
 - **Verified Live Tx Hashes (Phase 9 & Phase 10 — Stellar Protocol 30 Testnet):**
   - Main `landpad` deploy tx: `0db8bb0535b4959a997fefe112cd4e5de485e962b6f216eb9cca682d7b3f0a9e`
@@ -128,5 +129,5 @@
 ## 6. Current State Snapshot
 
 - **Date:** December 19, 2026
-- **Current Phase:** **Phase 15 Complete** (Complete 4-tab Landpad Control Room built cleanly with `next build` in 5.7s — Hero 1-Click 0-XLM Demo, CCTP Domain 27 Hook Inspector, Attack Lab 6 Live Tests with explicit `mock_oracle` disclosure, Reserve Pool & `W...` Sponsor Tank & Governance Console). Ready for **Phase 16 (Live Hosted Vercel Deployment & Incognito QA)** or **Phase 17 (`bench/run-bench.ts`)**.
-- **Next Immediate Action:** Execute **Phase 16** (push to GitHub + deploy `apps/web` to Vercel with Testnet env vars, or test locally via `npm run demo`).
+- **Current Phase:** **Phase 16 Complete** (Live hosted Control Room deployed and verified at `https://uselandpad.vercel.app` with real Protocol 30 Testnet Reflector + RedStone quotes, Reserve Pool stats, and 0-XLM wallet generator!). Ready for **Phase 17 (Reproducible Benchmark & Verification CLI in `bench/run-bench.ts`)**.
+- **Next Immediate Action:** Execute **Phase 17** — implement `bench/run-bench.ts` (`pnpm bench`) capturing real Testnet Soroban CPU instructions, memory, tx sizes, fees, and all 6 live adversarial checks.

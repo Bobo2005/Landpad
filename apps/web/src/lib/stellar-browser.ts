@@ -1,6 +1,11 @@
 "use client";
 
 import {
+  isConnected as freighterIsConnected,
+  requestAccess as freighterRequestAccess,
+  signAuthEntry as freighterSignAuthEntry,
+} from "@stellar/freighter-api";
+import {
   Contract,
   Keypair,
   Networks,
@@ -82,14 +87,24 @@ export function shortenAddr(addr: string, head = 6, tail = 6): string {
   return `${addr.slice(0, head)}...${addr.slice(-tail)}`;
 }
 
+function base64ToUint8Array(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
 /**
- * Prepares & signs the 0-XLM recipient's Soroban auth entry in the browser,
- * ready to be submitted to `/api/sponsor-tx`.
+ * Prepares & signs the recipient's Soroban auth entry in the browser — supporting BOTH:
+ *  - 1-click ephemeral 0-XLM Keypair, AND
+ *  - Connected Varial / Freighter browser extension via `signAuthEntry`
+ * Ready to be submitted live to `/api/sponsor-tx`.
  */
 export async function buildBrowserSponsoredClaimXdr(params: {
   contractId: string;
   sponsorPublicKey: string;
-  recipientKeypair: Keypair;
+  recipientAddress: string;
+  recipientKeypair: Keypair | null;
   landingId: string;
   recipe: "Standard" | "MultiAsset";
   direct: boolean;
@@ -131,15 +146,44 @@ export async function buildBrowserSponsoredClaimXdr(params: {
           : rawEntry;
       if (entry.credentials.type !== "sorobanCredentialsSourceAccount") {
         try {
-          entry = await authorizeEntry(
-            entry,
-            params.recipientKeypair,
-            validUntil,
-            Networks.TESTNET,
-            params.recipientKeypair.publicKey()
-          );
-        } catch {
-          // Entry belongs to another address.
+          if (params.recipientKeypair) {
+            entry = await authorizeEntry(
+              entry,
+              params.recipientKeypair,
+              validUntil,
+              Networks.TESTNET,
+              params.recipientAddress
+            );
+          } else {
+            // Real Varial / Freighter extension signing for Soroban auth entry
+            const varialSigner = async (preimage: xdr.HashIdPreimage): Promise<Uint8Array> => {
+              const preimageB64 = preimage.toXDR("base64");
+              const res = await freighterSignAuthEntry(preimageB64, {
+                address: params.recipientAddress,
+              });
+              if (res.error) {
+                throw new Error(
+                  typeof res.error === "string" ? res.error : JSON.stringify(res.error)
+                );
+              }
+              if (!res.signedAuthEntry) {
+                throw new Error("Varial / Freighter did not return a signed auth entry.");
+              }
+              return typeof res.signedAuthEntry === "string"
+                ? base64ToUint8Array(res.signedAuthEntry)
+                : new Uint8Array(res.signedAuthEntry);
+            };
+
+            entry = await authorizeEntry(
+              entry,
+              varialSigner as unknown as Parameters<typeof authorizeEntry>[1],
+              validUntil,
+              Networks.TESTNET,
+              params.recipientAddress
+            );
+          }
+        } catch (err) {
+          if (!params.recipientKeypair) throw err;
         }
       }
       signedAuth.push(entry);
@@ -152,29 +196,21 @@ export async function buildBrowserSponsoredClaimXdr(params: {
 }
 
 /**
- * Connects Varial (formerly Freighter) browser extension if installed.
+ * Connects Varial (formerly Freighter) browser extension via `@stellar/freighter-api`.
  */
 export async function connectVarialWallet(): Promise<string> {
-  const win = window as unknown as {
-    freighterApi?: {
-      isConnected?: () => Promise<boolean>;
-      requestAccess?: () => Promise<string | { address?: string; error?: string }>;
-      getAddress?: () => Promise<{ address?: string; error?: string }>;
-    };
-  };
-  if (!win.freighterApi) {
+  const conn = await freighterIsConnected();
+  if (!conn.isConnected) {
     throw new Error(
-      "Varial / Freighter extension not detected. Use the 1-Click Ephemeral 0-XLM Wallet button for instant zero-setup testing!"
+      "Varial / Freighter extension not detected. Install Varial or use the 1-Click Ephemeral 0-XLM Wallet button for instant testing."
     );
   }
-  if (win.freighterApi.requestAccess) {
-    const res = await win.freighterApi.requestAccess();
-    if (typeof res === "string" && res.startsWith("G")) return res;
-    if (typeof res === "object" && res?.address) return res.address;
+  const access = await freighterRequestAccess();
+  if (access.error) {
+    throw new Error(typeof access.error === "string" ? access.error : JSON.stringify(access.error));
   }
-  if (win.freighterApi.getAddress) {
-    const res = await win.freighterApi.getAddress();
-    if (res?.address) return res.address;
+  if (!access.address) {
+    throw new Error("Varial / Freighter returned an empty address.");
   }
-  throw new Error("Could not retrieve public key from Varial / Freighter.");
+  return access.address;
 }

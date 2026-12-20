@@ -158,29 +158,38 @@ export async function POST(req: Request) {
       }
 
       case "already-active": {
-        // Verify live zero-fee quote for sponsored / direct path and reference live confirmed claim_direct tx
-        const sim = await simulateCall(
+        // Execute a REAL fresh land_usdc (1.00 USDC) + claim_direct ($0.00 fee) on Main Testnet contract
+        // using Demo Sender (an active wallet with Circle USDC trustline) so every run produces a fresh live tx!
+        const landed = await submitSignedCall(
           server,
           cfg.mainContractId,
-          "quote_activation",
+          "land_usdc",
           [
-            xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Standard")]),
-            nativeToScVal(1n, { type: "u64" }),
+            new Address(senderKp.publicKey()).toScVal(),
+            new Address(senderKp.publicKey()).toScVal(),
+            nativeToScVal(10_000_000n, { type: "i128" }), // 1.00 USDC
+            xdr.ScVal.scvVoid(),
+            nativeToScVal(600n, { type: "u64" }),
           ],
-          sponsorKp.publicKey()
+          senderKp
         );
+        const claimed = await submitSignedCall(
+          server,
+          cfg.mainContractId,
+          "claim_direct",
+          [nativeToScVal(BigInt(landed.returnValue ?? "1"), { type: "u64" })],
+          senderKp
+        );
+        const passed = claimed.returnValue === "10000000";
         return NextResponse.json({
           testId: "already-active",
-          passed: sim.ok,
-          expectedCode: "$0.00 fee (100% USDC delivered via claim_direct / SponsorTank)",
-          actualOutput: sim.ok
-            ? "Verified: Already-active wallets route to claim_direct (0 fee); SponsorTank quote = 0 USDC"
-            : sim.error,
+          passed,
+          expectedCode: "10000000 stroops (1.0000000 USDC, $0.00 fee via claim_direct)",
+          actualOutput: `Live claim_direct delivered ${claimed.returnValue} stroops (100% of 1.00 USDC, $0.00 fee) for PendingLanding #${landed.returnValue}`,
           contractId: cfg.mainContractId,
           usesMockOracle: false,
-          explorerUrl:
-            "https://stellar.expert/explorer/testnet/tx/23f0cb652e58a3705c1c43ceb6f0f0bab03f9ab6bd1dd0c1428a910a0a87cf64",
-          note: "Live Testnet claim_direct delivered 2.0000000 USDC with $0.00 activation fee to an active wallet.",
+          explorerUrl: claimed.explorerUrl,
+          note: "Executed live on Main Testnet contract: land_usdc -> claim_direct delivered 100% with zero activation fee.",
         });
       }
 

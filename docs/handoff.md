@@ -19,7 +19,7 @@ Read these files in this exact order before making any edit:
 
 - **Workspace Root:** `c:\Users\USER\Downloads\Landpad`
 - **Target Network:** Stellar Protocol 30 ("Bell") **Testnet** (`Test SDF Network ; September 2015`)
-- **Current Phase:** **Phase 15 Complete** (Full 4-tab Landpad Control Room + all 4 API routes compiled cleanly in `apps/web`). Ready to begin **Phase 16: Live Hosted Deployment (Vercel) & Incognito QA**.
+- **Current Phase:** **Phase 16 Complete** (Live hosted Control Room verified at `https://uselandpad.vercel.app` on Stellar Protocol 30 Testnet!). Ready to begin **Phase 17: Reproducible Benchmark & Verification CLI (`bench/run-bench.ts`)**.
 - **Code Written So Far:**
   - `contracts/landpad` (18 exported functions, 27,148 bytes optimized, 13/13 Rust unit + adversarial tests passing) + `contracts/mock_oracle` (Attack Lab ONLY).
   - `scripts/deploy-testnet.ps1` (reads user `.env` secrets, never generates/overwrites secrets), `scripts/seed-testnet.ts`, `scripts/verify-live-testnet.ts` (all 4 live atomic Testnet flows verified).
