@@ -1,666 +1,152 @@
 "use client";
-
-import React, { useCallback, useEffect, useState } from "react";
-import { Keypair } from "@stellar/stellar-sdk";
+import { useEffect, useState } from "react";
 import {
-  ArrowRight,
-  CheckCircle2,
-  Coins,
-  ExternalLink,
-  Layers,
-  Loader2,
-  Rocket,
-  ShieldAlert,
-  Sparkles,
-  Wallet,
-  Zap,
-} from "lucide-react";
-import {
-  HorizonAccountSnapshot,
-  buildBrowserSponsoredClaimXdr,
-  connectVarialWallet,
-  fetchHorizonSnapshot,
-  formatStroops,
-  friendlyErrorMessage,
-  shortenAddr,
-} from "@/lib/stellar-browser";
-import {
-  AttackLabPanel,
-  CctpBridgePanel,
-  ReservePoolGovPanel,
-} from "@/components/ControlRoomTabs";
+  MAIN_CONTRACT_ID,
+  activateAndClaim,
+  connectVarial,
+  createEmptyWallet,
+  demoLand,
+  getQuote,
+  type Quote,
+} from "@/lib/landpad-api";
+import { CrossChain, SafetyTests, PoolRules } from "./ControlRoomTabs";
 
-type RecipeMode = "Standard" | "MultiAsset" | "Sponsored";
-type TabId = "hero" | "cctp" | "attack" | "pool";
+const EXPLORER = "https://stellar.expert/explorer/testnet";
+const LAB = `https://lab.stellar.org/r/testnet/contract/${MAIN_CONTRACT_ID}`;
+const BUNDLES = [
+  { id: "standard", name: "Standard setup", tag: "2.0 XLM", note: "USDC enabled", xlm: 2.0 },
+  { id: "usd-eur", name: "USD + Euro setup", tag: "2.5 XLM", note: "USDC and EURC enabled", xlm: 2.5 },
+  { id: "sponsored", name: "Free app-sponsored setup", tag: "$0.00 fee", note: "A partner app pays for you", xlm: 2.0 },
+];
 
-interface QuotePayload {
-  contractId: string;
-  quote: {
-    xlmNeeded: string;
-    xlmPriceUsd7: string;
-    xlmCostUsdc: string;
-    serviceFeeUsdc: string;
-    totalFeeUsdc: string;
-    sponsored: boolean;
-  };
-  pool: {
-    totalPoolXlm: string;
-    totalPoolUsdc: string;
-    totalLpShares: string;
-  };
-  sponsorTank1Xlm: string;
-  config: {
-    serviceFeeUsdc: string;
-    maxServiceFeeUsdc: string;
-    maxOracleAgeSecs: string;
-    maxOracleSpreadBps: number;
-    governanceNonce: string;
-    paused: boolean;
-    pqEnabled: boolean;
-  };
+function HeroPhone() {
+  const [i, setI] = useState(0);
+  useEffect(() => { const t = setInterval(() => setI(x => (x + 1) % 4), 2600); return () => clearInterval(t); }, []);
+  const on = i === 3;
+  const caps = ["A friend sends you $10 USDC", "It lands in the Landpad vault. Nothing fails.", "Tap once to activate. 0 XLM needed.", "Active, funded and ready."];
+  return (
+    <div className="stage" aria-label="Animated example of a wallet being activated">
+      <div className="phone">
+        <div className="row"><i className="av" /><b>Account 1</b></div>
+        <div className="bal">{on ? "$9.70" : "$0.00"}</div>
+        <div className={"state" + (on ? " on" : "")}>{on ? "Wallet active" : "Empty wallet · not activated"}</div>
+        <div className="tok"><span className="coin" style={{ background: "#2775ca" }}>$</span><span><b>USDC</b><small>{on ? "Enabled" : "Not enabled"}</small></span><b className="r">{on ? "$9.70" : "$0.00"}</b></div>
+        <div className={"tok" + (on ? "" : " hide")}><span className="coin" style={{ background: "#141414" }}>✦</span><span><b>Stellar Lumens</b><small>Starter gas</small></span><b className="r">0.5 XLM</b></div>
+        <div className={"tok" + (on ? "" : " hide")}><span className="coin" style={{ background: "#5b6cff" }}>€</span><span><b>EURC</b><small>Enabled</small></span><b className="r">$0.00</b></div>
+      </div>
+      <div className={"vault" + (i >= 2 ? " go" : "")}><small>Landpad vault</small><b style={{ display: "block", fontSize: 18 }}>$10.00 USDC</b><small>Holding safely</small></div>
+      <div className="cap">{caps[i]}</div>
+    </div>);
 }
 
-interface LandReceipt {
-  landingId: string;
-  hash: string;
-  explorerUrl: string;
-  amountUsdc: number;
-  sponsorId: string | null;
+function Demo() {
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [err, setErr] = useState(""); const [addr, setAddr] = useState(""); const [wst, setWst] = useState("");
+  const [b, setB] = useState(0); const [amt, setAmt] = useState(5);
+  const [landingId, setLandingId] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [proof, setProof] = useState<string | null>(null);
+  const [afterText, setAfterText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const recipe = BUNDLES[b].id === "usd-eur" ? "MultiAsset" : "Standard";
+    const sponsored = BUNDLES[b].id === "sponsored";
+    getQuote("1", recipe, sponsored).then(setQuote).catch(() => {});
+  }, [b]);
+
+  const guard = async (f: () => Promise<void>) => {
+    setErr("");
+    setBusy(true);
+    try {
+      await f();
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+    }
+    setBusy(false);
+  };
+
+  const fee =
+    BUNDLES[b].id === "sponsored"
+      ? 0
+      : quote && quote.totalFeeUsdc > 0
+      ? quote.totalFeeUsdc
+      : BUNDLES[b].xlm * (quote?.xlmPrice ?? 0.12) + 0.1;
+
+  return (<>
+    <div className="stats">
+      <div className="stat"><small>Live XLM price (2 feeds)</small><b>{quote?.xlmPrice ? "$" + quote.xlmPrice.toFixed(4) : "—"}</b></div>
+      <div className="stat"><small>Setup pool XLM</small><b>{quote?.poolXlm ?? "—"}</b></div>
+      <div className="stat"><small>Free sponsor tank XLM</small><b>{quote?.tankXlm ? `${quote.tankXlm} XLM` : "—"}</b></div></div>
+    {err && <div className="err" role="alert">{err}</div>}
+    <div className="grid2">
+      <div className="step"><h4>1. Destination wallet</h4><p>Start with a wallet that has nothing in it.</p>
+        <div className="row">
+          <button className="btn blue" disabled={busy} onClick={() => guard(async () => {
+            setLandingId(null); setReceipt(null); setProof(null); setAfterText(null);
+            const w = await createEmptyWallet(); setAddr(w.address); setWst(w.statusText);
+          })}>Create empty test wallet</button>
+          <button className="btn ghost" disabled={busy} onClick={() => guard(async () => {
+            setLandingId(null); setReceipt(null); setProof(null); setAfterText(null);
+            const w = await connectVarial(); setAddr(w.address); setWst(w.statusText);
+          })}>Connect Varial Wallet</button></div>
+        {addr && <><div className="addr">{addr.slice(0, 8)}…{addr.slice(-6)} · <a href={`${EXPLORER}/account/${addr}`} target="_blank" rel="noopener">View on explorer</a></div><div className="chip" style={{ marginTop: 10 }}>{wst}</div></>}</div>
+      <div className={"step" + (addr ? "" : " lock")}><h4>2. Choose your setup bundle</h4><p>The cost updates as you switch.</p>
+        <div className="opts">{BUNDLES.map((x, n) => <button key={x.id} className="opt" aria-pressed={b === n} onClick={() => setB(n)}><b>{x.name}<span>{x.tag}</span></b><small>{x.note}</small></button>)}</div>
+        <div className="res">Estimated setup cost: ${fee.toFixed(2)}</div></div>
+      <div className={"step" + (addr ? "" : " lock")}><h4>3. Send test USDC to the vault</h4><p>It waits there safely until you activate.</p>
+        <div className="row">{[3, 5, 10].map(a => <button key={a} className="opt" aria-pressed={amt === a} onClick={() => setAmt(a)}>${a}.00</button>)}</div>
+        <button className="btn blue" style={{ marginTop: 14 }} disabled={busy} onClick={() => guard(async () => {
+          setProof(null); setAfterText(null);
+          const d = await demoLand(addr, amt, BUNDLES[b].id);
+          setLandingId(d.landingId);
+          setReceipt(d.explorerUrl ?? (d.txHash ? `${EXPLORER}/tx/${d.txHash}` : EXPLORER));
+        })}>{busy ? "Working…" : "Send test USDC"}</button>
+        {receipt && <div className="res">Vault receipt ready · <a href={receipt} target="_blank" rel="noopener">View receipt</a></div>}</div>
+      <div className={"step" + (receipt ? "" : " lock")}><h4>4. Activate wallet &amp; claim USDC</h4><p>One transaction. No XLM needed.</p>
+        <button className="btn blue cta" disabled={busy || !landingId} onClick={() => guard(async () => {
+          if (!landingId) return;
+          const res = await activateAndClaim({
+            walletAddress: addr,
+            landingId,
+            bundle: BUNDLES[b].id,
+          });
+          setProof(res.explorerUrl);
+          const xlmDisp = Number(res.afterSnap.xlm).toFixed(1);
+          const usdcDisp = Number(res.afterSnap.usdc).toFixed(2);
+          setAfterText(`Active · ${xlmDisp} XLM · $${usdcDisp} USDC`);
+          setWst("Wallet active");
+          const recipe = BUNDLES[b].id === "usd-eur" ? "MultiAsset" : "Standard";
+          getQuote("1", recipe, BUNDLES[b].id === "sponsored").then(setQuote).catch(() => {});
+        })}>{busy ? "Activating…" : "Activate wallet & claim USDC (0 XLM needed)"}</button>
+        <div className="ba"><div><small>Before</small><br /><b>Empty · 0 XLM</b></div><span>→</span><div><small>After</small><br /><b>{afterText ?? "Active"}</b></div></div>
+        {proof && <p><a href={proof} target="_blank" rel="noopener">View live proof</a></p>}</div>
+    </div></>);
 }
 
-interface ActivateReceipt {
-  hash: string;
-  explorerUrl: string;
-  functionName: string;
-  returnValue: string | null;
-}
+const TABS = ["1-Click Demo", "Cross-Chain Transfer", "Safety Tests (6 Live)", "Funding Pool & Rules"];
+const CARDS = [["Receive", "USDC lands even if your wallet is brand new.", "$10.00", "Waiting in the vault. Nothing fails."], ["Activate", "Six exchange steps become a single tap.", "1 tap", "Activate · enable USDC · add 0.5 XLM · deliver"], ["Sponsored", "Apps fund a Free Welcome Tank for their users.", "$0.00", "When a partner app sponsors you."], ["Cross-chain", "Bring USDC in from Ethereum or Base.", "25.00 → 24.90", "Exact amounts before you send."], ["Safe by design", "No double charges. No fake prices. No double claims.", "6 of 6", "Run each protection live, on-chain."]];
 
 export default function ControlRoom() {
-  const [activeTab, setActiveTab] = useState<TabId>("hero");
-
-  // Wallet state
-  const [ephemeralKp, setEphemeralKp] = useState<Keypair | null>(null);
-  const [walletAddr, setWalletAddr] = useState<string>("");
-  const [walletMode, setWalletMode] = useState<"ephemeral" | "varial" | null>(null);
-  const [beforeSnap, setBeforeSnap] = useState<HorizonAccountSnapshot | null>(null);
-  const [afterSnap, setAfterSnap] = useState<HorizonAccountSnapshot | null>(null);
-  const [checkingWallet, setCheckingWallet] = useState(false);
-
-  // Setup bundle & quote state
-  const [recipeMode, setRecipeMode] = useState<RecipeMode>("Standard");
-  const [landAmount, setLandAmount] = useState<number>(5);
-  const [quoteData, setQuoteData] = useState<QuotePayload | null>(null);
-  const [loadingQuote, setLoadingQuote] = useState(false);
-  const [sponsorMeta, setSponsorMeta] = useState<{
-    sponsorPublicKey: string;
-    mainContractId: string;
-    attackLabContractId: string;
-  } | null>(null);
-
-  // Action state
-  const [landingReceipt, setLandingReceipt] = useState<LandReceipt | null>(null);
-  const [activateReceipt, setActivateReceipt] = useState<ActivateReceipt | null>(null);
-  const [busyStep, setBusyStep] = useState<"land" | "activate" | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const fetchQuote = useCallback(async (mode: RecipeMode) => {
-    setLoadingQuote(true);
-    try {
-      const recipe = mode === "MultiAsset" ? "MultiAsset" : "Standard";
-      const sponsored = mode === "Sponsored" ? "true" : "false";
-      const res = await fetch(`/api/quote?recipe=${recipe}&sponsored=${sponsored}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(await res.text());
-      const json = (await res.json()) as QuotePayload;
-      setQuoteData(json);
-    } catch (err) {
-      console.error("Quote fetch error:", err);
-    } finally {
-      setLoadingQuote(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetch("/api/sponsor-tx")
-      .then((r) => r.json())
-      .then((d) => setSponsorMeta(d))
-      .catch(console.error);
-  }, []);
-
-  useEffect(() => {
-    fetchQuote(recipeMode);
-  }, [recipeMode, fetchQuote]);
-
-  const handleGenerateZeroXlmWallet = async () => {
-    setErrorMsg(null);
-    setLandingReceipt(null);
-    setActivateReceipt(null);
-    setAfterSnap(null);
-    setCheckingWallet(true);
-    try {
-      const kp = Keypair.random();
-      setEphemeralKp(kp);
-      setWalletAddr(kp.publicKey());
-      setWalletMode("ephemeral");
-      const snap = await fetchHorizonSnapshot(kp.publicKey());
-      setBeforeSnap(snap);
-    } catch (err) {
-      setErrorMsg(friendlyErrorMessage(err));
-    } finally {
-      setCheckingWallet(false);
-    }
-  };
-
-  const handleConnectVarial = async () => {
-    setErrorMsg(null);
-    setLandingReceipt(null);
-    setActivateReceipt(null);
-    setAfterSnap(null);
-    setCheckingWallet(true);
-    try {
-      const addr = await connectVarialWallet();
-      setEphemeralKp(null);
-      setWalletAddr(addr);
-      setWalletMode("varial");
-      const snap = await fetchHorizonSnapshot(addr);
-      setBeforeSnap(snap);
-    } catch (err) {
-      setErrorMsg(friendlyErrorMessage(err));
-    } finally {
-      setCheckingWallet(false);
-    }
-  };
-
-  const handleLandUsdc = async () => {
-    if (!walletAddr) return;
-    setErrorMsg(null);
-    setActivateReceipt(null);
-    setAfterSnap(null);
-    setBusyStep("land");
-    try {
-      const res = await fetch("/api/demo-land", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          recipient: walletAddr,
-          amountUsdc: landAmount,
-          sponsorId: recipeMode === "Sponsored" ? 1 : null,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Could not send test USDC.");
-      setLandingReceipt(json as LandReceipt);
-    } catch (err) {
-      setErrorMsg(friendlyErrorMessage(err));
-    } finally {
-      setBusyStep(null);
-    }
-  };
-
-  const handleAtomicActivate = async () => {
-    if (!landingReceipt || !sponsorMeta || !walletAddr) return;
-
-    setErrorMsg(null);
-    setBusyStep("activate");
-    try {
-      const currentSnap = await fetchHorizonSnapshot(walletAddr);
-      const isAlreadyActive = currentSnap.exists && currentSnap.hasUsdcTrustline;
-      const recipe: "Standard" | "MultiAsset" =
-        recipeMode === "MultiAsset" ? "MultiAsset" : "Standard";
-
-      const signedXdr = await buildBrowserSponsoredClaimXdr({
-        contractId: sponsorMeta.mainContractId,
-        sponsorPublicKey: sponsorMeta.sponsorPublicKey,
-        recipientAddress: walletAddr,
-        recipientKeypair: ephemeralKp,
-        landingId: landingReceipt.landingId,
-        recipe,
-        direct: isAlreadyActive,
-      });
-
-      const res = await fetch("/api/sponsor-tx", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ transactionXdr: signedXdr }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Could not activate wallet.");
-
-      setActivateReceipt(json as ActivateReceipt);
-      const postSnap = await fetchHorizonSnapshot(walletAddr);
-      setAfterSnap(postSnap);
-      fetchQuote(recipeMode);
-    } catch (err) {
-      setErrorMsg(friendlyErrorMessage(err));
-    } finally {
-      setBusyStep(null);
-    }
-  };
-
-  const mainContractId =
-    quoteData?.contractId ??
-    sponsorMeta?.mainContractId ??
-    "CDQFELD3GYTEI3723BEIKQAVBE6HCBU24D3UFZFJJRXFZ5M3DNL25ZXC";
-
-  return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#070b14]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 shadow-lg shadow-cyan-500/20">
-              <Rocket className="h-5 w-5 text-slate-950" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-white">Landpad</h1>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Live on Stellar Testnet
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Receive USDC in a brand-new empty Stellar wallet in 1 click
-              </p>
-            </div>
-          </div>
-
-          <a
-            href={`https://lab.stellar.org/r/testnet/contract/${mainContractId}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-300"
-          >
-            <span>View Live App on Stellar: {shortenAddr(mainContractId, 6, 6)}</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="mx-auto flex max-w-6xl flex-wrap gap-1 px-6 pb-3">
-          {[
-            { id: "hero" as TabId, label: "1-Click Demo", icon: Zap },
-            { id: "cctp" as TabId, label: "Cross-Chain Transfer", icon: Layers },
-            { id: "attack" as TabId, label: "Safety Tests (6 Live)", icon: ShieldAlert },
-            { id: "pool" as TabId, label: "Funding Pool & Rules", icon: Coins },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                  active
-                    ? "bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/40"
-                    : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-6 py-8">
-        {activeTab === "hero" && (
-          <div className="space-y-6">
-            {/* Hero Banner */}
-            <section className="rounded-2xl border border-slate-800/90 bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-cyan-950/30 p-6">
-              <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                <div className="max-w-2xl">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
-                    Try It Live in 60 Seconds
-                  </p>
-                  <h2 className="mt-1 text-2xl font-bold tracking-tight text-white">
-                    Receive USDC in a Brand-New <span className="text-cyan-400">Empty</span> Wallet — in 1 Click
-                  </h2>
-                  <p className="mt-2 text-sm text-slate-300">
-                    Normally, sending digital dollars (USDC) to a brand-new, empty Stellar wallet fails because the wallet isn&apos;t turned on yet and has no XLM.
-                    Landpad holds your USDC safely, then turns on your wallet, enables USDC, adds starter XLM for future fees, and delivers your money all in one step.
-                  </p>
-                </div>
-                <div className="grid grid-cols-2 gap-3 text-center sm:min-w-[260px]">
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                    <div className="text-xs text-slate-400">Live XLM Price</div>
-                    <div className="mt-1 font-mono text-lg font-bold text-emerald-400">
-                      {quoteData && !quoteData.quote.sponsored
-                        ? `$${formatStroops(quoteData.quote.xlmPriceUsd7, 4)}`
-                        : quoteData?.quote.sponsored
-                        ? "$0.00 Fee"
-                        : "..."}
-                    </div>
-                    <div className="text-[11px] text-slate-500">Checked by 2 live feeds</div>
-                  </div>
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                    <div className="text-xs text-slate-400">Available Setup Pool</div>
-                    <div className="mt-1 font-mono text-lg font-bold text-cyan-300">
-                      {quoteData ? `${formatStroops(quoteData.pool.totalPoolXlm, 1)} XLM` : "..."}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      Free Sponsor Tank: {quoteData ? `${formatStroops(quoteData.sponsorTank1Xlm, 1)} XLM` : "..."}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {errorMsg && (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">
-                {errorMsg}
-              </div>
-            )}
-
-            {/* 4-Step Pipeline Grid */}
-            <div className="grid gap-6 lg:grid-cols-2">
-              {/* STEP 1: Wallet */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
-                    Step 1
-                  </span>
-                  {beforeSnap && (
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        beforeSnap.exists
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : "bg-rose-500/15 text-rose-300"
-                      }`}
-                    >
-                      {beforeSnap.exists
-                        ? "Wallet Already Active"
-                        : "Empty Wallet (Not Activated Yet)"}
-                    </span>
-                  )}
-                </div>
-                <h3 className="mt-3 text-lg font-semibold text-white">
-                  Pick or Create a Destination Wallet
-                </h3>
-                <p className="mt-1 text-sm text-slate-400">
-                  Create a brand-new empty test wallet right in your browser (no apps needed), or connect your Varial wallet.
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <button
-                    onClick={handleGenerateZeroXlmWallet}
-                    disabled={checkingWallet}
-                    className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:bg-cyan-400 disabled:opacity-50"
-                  >
-                    {checkingWallet ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-4 w-4" />
-                    )}
-                    Create Empty Test Wallet
-                  </button>
-                  <button
-                    onClick={handleConnectVarial}
-                    disabled={checkingWallet}
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    <Wallet className="h-4 w-4" />
-                    Connect Varial Wallet
-                  </button>
-                </div>
-
-                {walletAddr && (
-                  <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-                    <div className="flex items-center justify-between text-xs text-slate-400">
-                      <span>
-                        Your Wallet ({walletMode === "ephemeral" ? "Brand-New Empty Wallet" : "Varial Wallet"})
-                      </span>
-                      <a
-                        href={`https://stellar.expert/explorer/testnet/account/${walletAddr}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-cyan-400 hover:underline"
-                      >
-                        View on Explorer <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
-                    <div className="mt-1 break-all font-mono text-xs text-slate-200">{walletAddr}</div>
-                  </div>
-                )}
-              </div>
-
-              {/* STEP 2: Setup Bundle */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
-                    Step 2
-                  </span>
-                  {loadingQuote && (
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                      <Loader2 className="h-3 w-3 animate-spin" /> Updating price...
-                    </span>
-                  )}
-                </div>
-                <h3 className="mt-3 text-lg font-semibold text-white">Choose Your Setup Bundle</h3>
-                <p className="mt-1 text-sm text-slate-400">
-                  Pick how you want your new wallet set up when your USDC arrives.
-                </p>
-
-                <div className="mt-4 grid gap-2.5">
-                  {[
-                    {
-                      id: "Standard" as RecipeMode,
-                      title: "Standard Setup (2.0 XLM)",
-                      desc: "Turns on your wallet, enables USDC, and adds starter XLM for future fees",
-                      badge: "Most Popular",
-                    },
-                    {
-                      id: "MultiAsset" as RecipeMode,
-                      title: "USD + Euro Setup (2.5 XLM)",
-                      desc: "Turns on your wallet, enables both USDC (USD) & EURC (Euro), plus starter XLM",
-                      badge: "USDC + EURC",
-                    },
-                    {
-                      id: "Sponsored" as RecipeMode,
-                      title: "Free App-Sponsored Setup ($0.00 Fee)",
-                      desc: "A partner app covers your 2.0 XLM setup cost so you keep 100% of your USDC",
-                      badge: "Free ($0.00)",
-                    },
-                  ].map((opt) => {
-                    const selected = recipeMode === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        onClick={() => setRecipeMode(opt.id)}
-                        className={`flex items-start justify-between rounded-xl border p-3 text-left transition ${
-                          selected
-                            ? "border-cyan-500/60 bg-cyan-500/10"
-                            : "border-slate-800 bg-slate-950/50 hover:border-slate-700"
-                        }`}
-                      >
-                        <div>
-                          <div className="text-sm font-semibold text-white">{opt.title}</div>
-                          <div className="mt-0.5 text-xs text-slate-400">{opt.desc}</div>
-                        </div>
-                        <span className="ml-2 shrink-0 rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-cyan-300">
-                          {opt.badge}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Live Quote Strip */}
-                {quoteData && (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs">
-                    <span className="text-slate-400">
-                      Estimated Setup Cost ({formatStroops(quoteData.quote.xlmNeeded, 1)} XLM):
-                    </span>
-                    <span className="font-mono font-semibold text-emerald-300">
-                      {quoteData.quote.sponsored
-                        ? "$0.00 USDC (Paid by Partner App)"
-                        : `$${formatStroops(quoteData.quote.totalFeeUsdc, 4)} USDC ($${formatStroops(quoteData.quote.xlmCostUsdc, 4)} XLM + $${formatStroops(quoteData.quote.serviceFeeUsdc, 2)} fee)`}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* STEP 3: Send USDC into Holding Vault */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
-                    Step 3
-                  </span>
-                  {landingReceipt && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Safely Held (Receipt #{landingReceipt.landingId})
-                    </span>
-                  )}
-                </div>
-                <h3 className="mt-3 text-lg font-semibold text-white">
-                  Send Test USDC to Holding Vault
-                </h3>
-                <p className="mt-1 text-sm text-slate-400">
-                  Sends real test USDC into Landpad&apos;s safe holding vault—so the transfer succeeds even while the wallet is still empty.
-                </p>
-
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1">
-                    {[3, 5, 10].map((amt) => (
-                      <button
-                        key={amt}
-                        onClick={() => setLandAmount(amt)}
-                        className={`rounded-lg px-3 py-1.5 font-mono text-xs font-semibold transition ${
-                          landAmount === amt
-                            ? "bg-slate-800 text-cyan-300"
-                            : "text-slate-400 hover:text-slate-200"
-                        }`}
-                      >
-                        ${amt}.00
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    onClick={handleLandUsdc}
-                    disabled={!walletAddr || busyStep !== null}
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {busyStep === "land" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <ArrowRight className="h-4 w-4" />
-                    )}
-                    Send ${landAmount}.00 Test USDC
-                  </button>
-                </div>
-
-                {landingReceipt && (
-                  <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-emerald-300">
-                        ${landingReceipt.amountUsdc}.00 USDC waiting safely in vault (#{landingReceipt.landingId})
-                      </span>
-                      <a
-                        href={landingReceipt.explorerUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-cyan-300 hover:underline"
-                      >
-                        View Receipt <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* STEP 4: Activate & Claim */}
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-300">
-                    Step 4
-                  </span>
-                  {activateReceipt && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Wallet Active & Funded!
-                    </span>
-                  )}
-                </div>
-                <h3 className="mt-3 text-lg font-semibold text-white">
-                  Activate Wallet & Claim USDC
-                </h3>
-                <p className="mt-1 text-sm text-slate-400">
-                  Approve once to turn on your wallet, enable your currencies, and receive your USDC all in one instant step—no XLM required.
-                </p>
-
-                <div className="mt-4">
-                  <button
-                    onClick={handleAtomicActivate}
-                    disabled={!landingReceipt || busyStep !== null}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:from-emerald-400 hover:to-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {busyStep === "activate" ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Activating Wallet & Delivering USDC...
-                      </>
-                    ) : (
-                      <>
-                        <Zap className="h-4 w-4" />
-                        Activate Wallet & Claim USDC (0 XLM Needed)
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {activateReceipt && afterSnap && (
-                  <div className="mt-4 space-y-3 rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-4 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-emerald-300">
-                        Success! Your wallet is now active and funded.
-                      </span>
-                      <a
-                        href={activateReceipt.explorerUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-cyan-300 hover:underline"
-                      >
-                        View Live Proof <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <div className="rounded-lg bg-slate-950/70 p-2.5">
-                        <div className="text-[11px] text-slate-400">BEFORE</div>
-                        <div className="mt-0.5 font-mono font-semibold text-rose-300">
-                          {beforeSnap?.exists ? "Already Active" : "Empty Wallet · 0 XLM"}
-                        </div>
-                      </div>
-                      <div className="rounded-lg bg-slate-950/70 p-2.5">
-                        <div className="text-[11px] text-slate-400">AFTER (1 STEP)</div>
-                        <div className="mt-0.5 font-mono font-semibold text-emerald-300">
-                          Active · {Number(afterSnap.xlm).toFixed(1)} XLM ·{" "}
-                          {Number(afterSnap.usdc).toFixed(4)} USDC
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-cyan-300">
-                          Enabled: {afterSnap.hasUsdcTrustline ? "USDC ✓" : ""}{" "}
-                          {afterSnap.hasEurcTrustline ? "EURC ✓" : ""}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === "cctp" && <CctpBridgePanel mainContractId={mainContractId} />}
-        {activeTab === "attack" && <AttackLabPanel />}
-        {activeTab === "pool" && (
-          <ReservePoolGovPanel
-            mainContractId={mainContractId}
-            pool={quoteData?.pool ?? null}
-            sponsorTank1Xlm={quoteData?.sponsorTank1Xlm ?? null}
-            config={quoteData?.config ?? null}
-          />
-        )}
-      </main>
-    </div>
-  );
+  const [tab, setTab] = useState(0);
+  return (<>
+    <header className="hdr"><div className="wrap">
+      <a className="logo" href="#top"><svg width="30" height="30" viewBox="0 0 30 30"><rect width="30" height="30" rx="9" fill="#0b4dff" /><path d="M8 11h14M10 16h10M13 21h4" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /></svg>Landpad</a>
+      <nav className="pill"><a href="#strip">What it does</a><a href="#try">Try it</a><a href={LAB} target="_blank" rel="noopener">Stellar Lab</a></nav>
+      <div className="row"><span className="live"><i className="dot" />Live on Stellar Testnet</span><a className="btn" href="#try">Try the demo</a></div></div></header>
+    <main id="top">
+      <section className="wrap hero"><div>
+        <h1 className="big-h">Your first USDC.<br />Zero XLM<br />needed.</h1>
+        <p className="sub">The welcome mat for Stellar. Money lands safely, your wallet switches on, and everything arrives in one tap.</p>
+        <div className="row"><a className="btn" href="#try">Try the 1-click demo</a><a className="btn ghost" href="#strip">See how it works</a></div></div>
+        <HeroPhone /></section>
+      <section className="sec" id="strip"><div className="wrap"><h2 className="sec-h">See what you can do<br />with Landpad</h2></div>
+        <div className="strip">{CARDS.map(([t, p, big, s]) => <div className="sc" key={t}><div className="in"><div className="big" style={big.length > 8 ? { fontSize: 30 } : undefined}>{big}</div><span style={{ color: "var(--mute)" }}>{s}</span></div><h3>{t}</h3><p>{p}</p></div>)}</div></section>
+      <section className="sec wrap" id="try"><h2 className="sec-h">Try it yourself,<br />right here.</h2>
+        <div className="demo"><div className="tabs" role="tablist">{TABS.map((t, n) => <button key={t} role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>{t}</button>)}</div>
+          {tab === 0 && <Demo />}{tab === 1 && <CrossChain />}{tab === 2 && <SafetyTests />}{tab === 3 && <PoolRules />}</div></section>
+      <section className="wrap"><div className="fin"><h2 className="sec-h">Give every new wallet a soft landing.</h2><p className="sub" style={{ margin: "0 auto 28px" }}>Plug Landpad into your app and your users pay $0.00 to get started.</p><a className="btn" href="#try">Try the demo</a></div></section>
+    </main>
+    <div className="wrap"><footer className="foot"><span>© 2026 Landpad · Running on Stellar Testnet</span><a href={LAB} target="_blank" rel="noopener">Contract on Stellar Lab</a></footer></div>
+  </>);
 }

@@ -36,6 +36,11 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const recipeParam = searchParams.get("recipe") === "MultiAsset" ? "MultiAsset" : "Standard";
   const sponsored = searchParams.get("sponsored") === "true";
+  const partnerIdParam = searchParams.get("partnerId");
+  const partnerId =
+    partnerIdParam !== null && partnerIdParam.trim() !== "" && /^\d+$/.test(partnerIdParam.trim())
+      ? BigInt(partnerIdParam.trim())
+      : 1n;
 
   const cfg = getLandpadServerConfig();
   const server = new rpc.Server(cfg.rpcUrl);
@@ -46,11 +51,11 @@ export async function GET(req: Request) {
     const [quoteRaw, poolRaw, tankRaw, configRaw] = await Promise.all([
       simRead(server, contract, simSource, "quote_activation", [
         xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(recipeParam)]),
-        sponsored ? nativeToScVal(1n, { type: "u64" }) : xdr.ScVal.scvVoid(),
+        sponsored ? nativeToScVal(partnerId, { type: "u64" }) : xdr.ScVal.scvVoid(),
       ]) as Promise<Record<string, unknown>>,
       simRead(server, contract, simSource, "get_pool_stats", []) as Promise<Record<string, unknown>>,
       simRead(server, contract, simSource, "get_sponsor_tank", [
-        nativeToScVal(1n, { type: "u64" }),
+        nativeToScVal(partnerId, { type: "u64" }),
       ]) as Promise<bigint | string | number>,
       simRead(server, contract, simSource, "get_config", []) as Promise<Record<string, unknown>>,
     ]);
@@ -58,6 +63,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       recipe: recipeParam,
       contractId: cfg.mainContractId,
+      partnerId: partnerId.toString(),
       quote: {
         xlmNeeded: String(quoteRaw.xlm_needed),
         xlmPriceUsd7: String(quoteRaw.xlm_price_usd_7),
