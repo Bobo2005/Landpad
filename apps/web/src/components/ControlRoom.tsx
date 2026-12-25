@@ -42,12 +42,25 @@ function HeroPhone() {
 function Demo() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [err, setErr] = useState(""); const [addr, setAddr] = useState(""); const [wst, setWst] = useState("");
+  const [secretKey, setSecretKey] = useState("");
+  const [showSecret, setShowSecret] = useState(false);
+  const [copiedField, setCopiedField] = useState<"" | "addr" | "secret">("");
   const [b, setB] = useState(0); const [amt, setAmt] = useState(5);
   const [landingId, setLandingId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<string | null>(null);
   const [proof, setProof] = useState<string | null>(null);
   const [afterText, setAfterText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const copyValue = async (value: string, field: "addr" | "secret") => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField((prev) => (prev === field ? "" : prev)), 1800);
+    } catch {
+      setErr("Could not copy to clipboard. Please copy it manually.");
+    }
+  };
 
   useEffect(() => {
     const recipe = BUNDLES[b].id === "usd-eur" ? "MultiAsset" : "Standard";
@@ -84,13 +97,63 @@ function Demo() {
         <div className="row">
           <button className="btn blue" disabled={busy} onClick={() => guard(async () => {
             setLandingId(null); setReceipt(null); setProof(null); setAfterText(null);
-            const w = await createEmptyWallet(); setAddr(w.address); setWst(w.statusText);
+            setShowSecret(false); setCopiedField("");
+            const w = await createEmptyWallet(); setAddr(w.address); setSecretKey(w.secretKey); setWst(w.statusText);
           })}>Create empty test wallet</button>
           <button className="btn ghost" disabled={busy} onClick={() => guard(async () => {
             setLandingId(null); setReceipt(null); setProof(null); setAfterText(null);
+            setSecretKey(""); setShowSecret(false); setCopiedField("");
             const w = await connectVarial(); setAddr(w.address); setWst(w.statusText);
           })}>Connect Varial Wallet</button></div>
-        {addr && <><div className="addr">{addr.slice(0, 8)}…{addr.slice(-6)} · <a href={`${EXPLORER}/account/${addr}`} target="_blank" rel="noopener">View on explorer</a></div><div className="chip" style={{ marginTop: 10 }}>{wst}</div></>}</div>
+        {addr && (
+          <>
+            <div className="addr addr-row">
+              <span>
+                {addr.slice(0, 8)}…{addr.slice(-6)} ·{" "}
+                <a href={`${EXPLORER}/account/${addr}`} target="_blank" rel="noopener">
+                  View on explorer
+                </a>
+              </span>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => copyValue(addr, "addr")}
+              >
+                {copiedField === "addr" ? "Copied" : "Copy address"}
+              </button>
+            </div>
+            <div className="chip" style={{ marginTop: 10 }}>{wst}</div>
+            {secretKey && (
+              <div className="key-box">
+                <div className="key-head">
+                  <small>Testnet secret key</small>
+                  <div className="key-actions">
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => setShowSecret((v) => !v)}
+                    >
+                      {showSecret ? "Hide" : "Reveal"}
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => copyValue(secretKey, "secret")}
+                    >
+                      {copiedField === "secret" ? "Copied" : "Copy secret"}
+                    </button>
+                  </div>
+                </div>
+                <div className="key-val">
+                  {showSecret ? secretKey : "•".repeat(32)}
+                </div>
+                <small className="key-note">
+                  Import this key in Varial / Freighter (Testnet) to log in to this wallet.
+                </small>
+              </div>
+            )}
+          </>
+        )}</div>
       <div className={"step" + (addr ? "" : " lock")}><h4>2. Choose your setup bundle</h4><p>The cost updates as you switch.</p>
         <div className="opts">{BUNDLES.map((x, n) => <button key={x.id} className="opt" aria-pressed={b === n} onClick={() => setB(n)}><b>{x.name}<span>{x.tag}</span></b><small>{x.note}</small></button>)}</div>
         <div className="res">Estimated setup cost: ${fee.toFixed(2)}</div></div>

@@ -12,6 +12,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getLandpadServerConfig } from "@/lib/server-env";
+import { getAccountWithFallback, withRpcRetry } from "@/lib/stellar-rpc";
 
 export const maxDuration = 60;
 
@@ -25,12 +26,13 @@ type AttackTestId =
 
 async function submitSignedCall(
   server: rpc.Server,
+  horizonUrl: string,
   contractId: string,
   method: string,
   args: xdr.ScVal[],
   signer: Keypair
 ) {
-  const account = await server.getAccount(signer.publicKey());
+  const account = await getAccountWithFallback(server, horizonUrl, signer.publicKey());
   const contract = new Contract(contractId);
   const rawTx = new TransactionBuilder(account, {
     fee: "1000000",
@@ -40,13 +42,13 @@ async function submitSignedCall(
     .setTimeout(60)
     .build();
 
-  const sim = await server.simulateTransaction(rawTx);
+  const sim = await withRpcRetry(() => server.simulateTransaction(rawTx), 2, 400);
   if (rpc.Api.isSimulationError(sim)) {
     throw new Error(sim.error);
   }
   const assembled = rpc.assembleTransaction(rawTx, sim).build();
   assembled.sign(signer);
-  const sent = await server.sendTransaction(assembled);
+  const sent = await withRpcRetry(() => server.sendTransaction(assembled), 1, 400);
   if (sent.status === "ERROR") throw new Error("RPC rejected tx");
 
   for (let i = 0; i < 35; i++) {
@@ -66,12 +68,13 @@ async function submitSignedCall(
 
 async function simulateCall(
   server: rpc.Server,
+  horizonUrl: string,
   contractId: string,
   method: string,
   args: xdr.ScVal[],
   sourcePublicKey: string
 ) {
-  const account = await server.getAccount(sourcePublicKey);
+  const account = await getAccountWithFallback(server, horizonUrl, sourcePublicKey);
   const contract = new Contract(contractId);
   const rawTx = new TransactionBuilder(account, {
     fee: "1000000",
@@ -80,7 +83,7 @@ async function simulateCall(
     .addOperation(contract.call(method, ...args))
     .setTimeout(60)
     .build();
-  const sim = await server.simulateTransaction(rawTx);
+  const sim = await withRpcRetry(() => server.simulateTransaction(rawTx), 2, 400);
   if (rpc.Api.isSimulationError(sim)) {
     return { ok: false as const, error: sim.error };
   }
@@ -123,6 +126,7 @@ export async function POST(req: Request) {
         const fresh = Keypair.random().publicKey();
         const landed = await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "land_usdc",
           [
@@ -136,6 +140,7 @@ export async function POST(req: Request) {
         );
         const sim = await simulateCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "claim_and_activate",
           [
@@ -162,6 +167,7 @@ export async function POST(req: Request) {
         // using Demo Sender (an active wallet with Circle USDC trustline) so every run produces a fresh live tx!
         const landed = await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "land_usdc",
           [
@@ -175,6 +181,7 @@ export async function POST(req: Request) {
         );
         const claimed = await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "claim_direct",
           [nativeToScVal(BigInt(landed.returnValue ?? "1"), { type: "u64" })],
@@ -199,6 +206,7 @@ export async function POST(req: Request) {
         // 1) Spoof Mock Oracle 1 to $0.02 (vs $0.12 on Mock Oracle 2 -> >200 bps spread)
         await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mockOraclePrimaryId,
           "set_price",
           [
@@ -209,6 +217,7 @@ export async function POST(req: Request) {
         );
         await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mockOracleSecondaryId,
           "set_price",
           [
@@ -219,6 +228,7 @@ export async function POST(req: Request) {
         );
         const spoofSim = await simulateCall(
           server,
+          cfg.horizonUrl,
           cfg.attackLabContractId,
           "quote_activation",
           [xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Standard")]), xdr.ScVal.scvVoid()],
@@ -228,6 +238,7 @@ export async function POST(req: Request) {
         // 2) Stale Feed: set Mock Oracle 1 to $0.12 but timestamp = now - 600s (> 60s cap)
         await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mockOraclePrimaryId,
           "set_price",
           [
@@ -238,6 +249,7 @@ export async function POST(req: Request) {
         );
         const staleSim = await simulateCall(
           server,
+          cfg.horizonUrl,
           cfg.attackLabContractId,
           "quote_activation",
           [xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Standard")]), xdr.ScVal.scvVoid()],
@@ -247,6 +259,7 @@ export async function POST(req: Request) {
         // 3) Restore healthy price
         const restoreTx = await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mockOraclePrimaryId,
           "set_price",
           [
@@ -275,6 +288,7 @@ export async function POST(req: Request) {
         const fresh = Keypair.random().publicKey();
         const landed = await submitSignedCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "land_usdc",
           [
@@ -288,6 +302,7 @@ export async function POST(req: Request) {
         );
         const sim = await simulateCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "claim_and_activate",
           [
@@ -313,6 +328,7 @@ export async function POST(req: Request) {
         // Attempt to replay already-claimed landing #1 on Main contract
         const sim = await simulateCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "claim_direct",
           [nativeToScVal(1n, { type: "u64" })],
@@ -335,6 +351,7 @@ export async function POST(req: Request) {
         // Attempt to raise service_fee_usdc to $0.90 (9_000_000 > max_service_fee_usdc 5_000_000)
         const sim = await simulateCall(
           server,
+          cfg.horizonUrl,
           cfg.mainContractId,
           "update_config_admin",
           [

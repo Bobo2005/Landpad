@@ -236,13 +236,18 @@ export async function runAttack(
   };
 }
 
-export async function createEmptyWallet(): Promise<{ address: string; statusText: string }> {
+export async function createEmptyWallet(): Promise<{
+  address: string;
+  secretKey: string;
+  statusText: string;
+}> {
   try {
     const kp = Keypair.random();
     activeEphemeralKeypair = kp;
     const snap = await fetchHorizonSnapshot(kp.publicKey());
     return {
       address: kp.publicKey(),
+      secretKey: kp.secret(),
       statusText: snap.exists ? "Wallet already active" : "Empty wallet · not activated yet",
     };
   } catch (err) {

@@ -13,6 +13,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getLandpadServerConfig } from "@/lib/server-env";
+import { getAccountWithFallback, withRpcRetry } from "@/lib/stellar-rpc";
 
 const MIN_DEMO_USDC = 0.01;
 const MAX_DEMO_USDC = 25.0;
@@ -70,7 +71,7 @@ export async function POST(req: Request) {
   try {
     const senderKp = Keypair.fromSecret(cfg.demoSenderSecret);
     const server = new rpc.Server(cfg.rpcUrl);
-    const account = await server.getAccount(senderKp.publicKey());
+    const account = await getAccountWithFallback(server, cfg.horizonUrl, senderKp.publicKey());
     const contract = new Contract(contractId);
 
     const rawTx = new TransactionBuilder(account, {
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
       .setTimeout(60)
       .build();
 
-    const sim = await server.simulateTransaction(rawTx);
+    const sim = await withRpcRetry(() => server.simulateTransaction(rawTx), 2, 400);
     if (rpc.Api.isSimulationError(sim)) {
       return NextResponse.json({ error: `Simulation failed: ${sim.error}` }, { status: 400 });
     }
@@ -98,7 +99,7 @@ export async function POST(req: Request) {
     const assembled = rpc.assembleTransaction(rawTx, sim).build();
     assembled.sign(senderKp);
 
-    const sent = await server.sendTransaction(assembled);
+    const sent = await withRpcRetry(() => server.sendTransaction(assembled), 1, 400);
     if (sent.status === "ERROR") {
       return NextResponse.json({ error: "Soroban RPC rejected land_usdc transaction" }, { status: 400 });
     }

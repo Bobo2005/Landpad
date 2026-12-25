@@ -6,6 +6,7 @@ import {
   signAuthEntry as freighterSignAuthEntry,
 } from "@stellar/freighter-api";
 import {
+  Account,
   Contract,
   Keypair,
   Networks,
@@ -140,8 +141,8 @@ export function friendlyErrorMessage(err: unknown): string {
   if (lower.includes("rate limit")) {
     return "Too many requests in a short time. Please wait a few seconds and try again.";
   }
-  if (lower.includes("timeout") || lower.includes("timed out")) {
-    return "The network is taking a little longer than usual. Please try again in a moment.";
+  if (lower.includes("timeout") || lower.includes("timed out") || lower.includes("fetch failed")) {
+    return "The Stellar Testnet RPC is taking longer than usual. Please try again in a moment.";
   }
   return raw || "Something went wrong. Please try again.";
 }
@@ -169,7 +170,18 @@ export async function buildBrowserSponsoredClaimXdr(params: {
   direct: boolean;
 }): Promise<string> {
   const server = new rpc.Server(TESTNET_RPC_URL);
-  const sponsorAccount = await server.getAccount(params.sponsorPublicKey);
+  let sponsorAccount: Account;
+  try {
+    sponsorAccount = await server.getAccount(params.sponsorPublicKey);
+  } catch {
+    const res = await fetch(
+      `${TESTNET_HORIZON_URL}/accounts/${encodeURIComponent(params.sponsorPublicKey)}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) throw new Error("Could not reach Stellar Testnet. Please try again.");
+    const data = (await res.json()) as { sequence: string };
+    sponsorAccount = new Account(params.sponsorPublicKey, data.sequence);
+  }
   const contract = new Contract(params.contractId);
 
   const method = params.direct ? "claim_direct" : "claim_and_activate";

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  Account,
   Contract,
   Networks,
   TransactionBuilder,
@@ -9,6 +10,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { getLandpadServerConfig } from "@/lib/server-env";
+import { withRpcRetry } from "@/lib/stellar-rpc";
 
 async function simRead(
   server: rpc.Server,
@@ -17,7 +19,7 @@ async function simRead(
   method: string,
   args: xdr.ScVal[]
 ) {
-  const account = await server.getAccount(source);
+  const account = new Account(source, "0");
   const tx = new TransactionBuilder(account, {
     fee: "100000",
     networkPassphrase: Networks.TESTNET,
@@ -25,7 +27,7 @@ async function simRead(
     .addOperation(contract.call(method, ...args))
     .setTimeout(30)
     .build();
-  const sim = await server.simulateTransaction(tx);
+  const sim = await withRpcRetry(() => server.simulateTransaction(tx), 2, 400);
   if (rpc.Api.isSimulationError(sim) || !sim.result) {
     throw new Error(rpc.Api.isSimulationError(sim) ? sim.error : `No result for ${method}`);
   }
